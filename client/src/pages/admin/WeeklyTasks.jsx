@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import {
   CalendarDays,
@@ -8,6 +9,12 @@ import {
   LoaderCircle,
   CheckCircle2,
   AlertCircle,
+  Link as LinkIcon,
+  Video,
+  Code2,
+
+  Globe,
+  ShieldCheck,
 } from "lucide-react";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -18,7 +25,49 @@ const emptyDailyTask = {
   day: "Monday",
   title: "",
   description: "",
+  mandatory: true,
 };
+
+const defaultWeeklyRequirements = [
+  {
+   requirementType: "githubUrl",
+title: "Final GitHub Repository URL",
+description: "Submit the GitHub repository link for the completed work.",
+    isMandatory: true,
+  },
+  {
+    requirementType: "liveProjectUrl",
+    title: "Final Live Project URL",
+    description: "Submit the deployed and accessible project link.",
+    isMandatory: true,
+  },
+  {
+    requirementType: "fridayVideo",
+    title: "Friday Working Video",
+    description:
+      "Submit a video demonstrating the working project, user flow and key features.",
+    isMandatory: true,
+  },
+  {
+    requirementType: "linkedinPost",
+    title: "LinkedIn Post URL",
+    description: "Share a LinkedIn post about this week's work.",
+    isMandatory: false,
+  },
+];
+
+const getDefaultForm = () => ({
+  title: "",
+  weekLabel: "",
+  description: "",
+  startDate: "",
+  endDate: "",
+  assignedTo: [],
+  dailyTasks: [{ ...emptyDailyTask }],
+  weeklyRequirements: defaultWeeklyRequirements.map((item) => ({
+    ...item,
+  })),
+});
 
 export default function WeeklyTasks() {
   const [interns, setInterns] = useState([]);
@@ -27,15 +76,7 @@ export default function WeeklyTasks() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const [form, setForm] = useState({
-    title: "",
-    weekLabel: "",
-    description: "",
-    startDate: "",
-    endDate: "",
-    assignedTo: [],
-    dailyTasks: [{ ...emptyDailyTask }],
-  });
+  const [form, setForm] = useState(getDefaultForm);
 
   useEffect(() => {
     const fetchInterns = async () => {
@@ -99,6 +140,22 @@ export default function WeeklyTasks() {
     });
   };
 
+  const handleRequirementChange = (index, value) => {
+    setForm((prev) => {
+      const updatedRequirements = [...prev.weeklyRequirements];
+
+      updatedRequirements[index] = {
+        ...updatedRequirements[index],
+        isMandatory: value,
+      };
+
+      return {
+        ...prev,
+        weeklyRequirements: updatedRequirements,
+      };
+    });
+  };
+
   const addDailyTask = () => {
     setForm((prev) => ({
       ...prev,
@@ -132,6 +189,15 @@ export default function WeeklyTasks() {
       return;
     }
 
+    const invalidDay = form.dailyTasks.some(
+      (task) => !weekdays.includes(task.day)
+    );
+
+    if (invalidDay) {
+      setError("Please select a valid weekday for every daily task.");
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -153,20 +219,26 @@ export default function WeeklyTasks() {
       }
 
       setMessage(data.message || "Weekly task created successfully!");
-
-      setForm({
-        title: "",
-        weekLabel: "",
-        description: "",
-        startDate: "",
-        endDate: "",
-        assignedTo: [],
-        dailyTasks: [{ ...emptyDailyTask }],
-      });
+      setForm(getDefaultForm());
     } catch (err) {
       setError(err.message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const requirementIcon = (type) => {
+    switch (type) {
+    case "githubUrl":
+        return <Code2 size={20} />;
+      case "liveProjectUrl":
+        return <Globe size={20} />;
+      case "fridayVideo":
+        return <Video size={20} />;
+case "linkedinPost":
+  return <LinkIcon size={20} />;
+      default:
+        return <LinkIcon size={20} />;
     }
   };
 
@@ -184,7 +256,8 @@ export default function WeeklyTasks() {
           </h1>
 
           <p className="mt-2 text-slate-500">
-            Create a weekly task plan and assign it to interns.
+            Create a weekly task plan, define mandatory submissions and assign
+            it to interns.
           </p>
         </div>
 
@@ -342,7 +415,7 @@ export default function WeeklyTasks() {
 
                     <div>
                       <p className="font-medium text-slate-800">
-                        {intern.name}
+                        {intern.fullName || intern.name}
                       </p>
                       <p className="text-sm text-slate-500">
                         {intern.email}
@@ -461,6 +534,86 @@ export default function WeeklyTasks() {
                       className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 py-3 outline-none focus:border-violet-500"
                     />
                   </div>
+
+                  <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                    <input
+                      type="checkbox"
+                      checked={task.mandatory}
+                      onChange={(e) =>
+                        handleDailyTaskChange(
+                          index,
+                          "mandatory",
+                          e.target.checked
+                        )
+                      }
+                      className="h-4 w-4 accent-violet-600"
+                    />
+                    <span className="text-sm font-medium text-slate-700">
+                      Mandatory daily submission
+                    </span>
+                  </label>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Weekly Requirements */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-6">
+            <div className="mb-5 flex items-center gap-3">
+              <div className="rounded-xl bg-emerald-100 p-3 text-emerald-600">
+                <ShieldCheck size={22} />
+              </div>
+
+              <div>
+                <h2 className="font-semibold text-slate-900">
+                  Weekly Submission Checklist
+                </h2>
+                <p className="text-sm text-slate-500">
+                  Select which deliverables are compulsory for this week.
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-4 rounded-xl bg-violet-50 p-4 text-sm text-violet-800">
+              Mandatory items must be submitted before the week can be
+              considered for completion.
+            </div>
+
+            <div className="space-y-3">
+              {form.weeklyRequirements.map((requirement, index) => (
+                <div
+                  key={requirement.requirementType}
+                  className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="rounded-lg bg-slate-100 p-3 text-slate-600">
+                      {requirementIcon(requirement.requirementType)}
+                    </div>
+
+                    <div>
+                      <h3 className="font-medium text-slate-800">
+                        {requirement.title}
+                      </h3>
+                      <p className="mt-1 text-sm text-slate-500">
+                        {requirement.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={requirement.isMandatory}
+                      onChange={(e) =>
+                        handleRequirementChange(index, e.target.checked)
+                      }
+                      className="h-4 w-4 accent-violet-600"
+                    />
+
+                    <span className="text-sm font-medium text-slate-700">
+                      Mandatory
+                    </span>
+                  </label>
                 </div>
               ))}
             </div>

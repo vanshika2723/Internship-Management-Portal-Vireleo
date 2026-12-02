@@ -10,10 +10,13 @@ import {
   CalendarDays,
   Bell,
   Menu,
+  Star,
   X,
   LogOut,
   GraduationCap,
   ChevronRight,
+  Award,
+  FileText,
 } from "lucide-react";
 
 export default function InternLayout() {
@@ -27,9 +30,24 @@ export default function InternLayout() {
     { label: "Dashboard", path: "/intern/dashboard", icon: LayoutDashboard },
     { label: "My Profile", path: "/intern/profile", icon: User },
     { label: "Attendance", path: "/intern/attendance", icon: CalendarCheck },
-{ label: "Daily Reports", path: "/intern/daily-report", icon: ClipboardList },  
+    { label: "Daily Reports", path: "/intern/daily-report", icon: ClipboardList },
     { label: "My Tasks", path: "/intern/tasks", icon: BookOpen },
     { label: "Leave Management", path: "/intern/leave", icon: CalendarDays },
+    {
+      label: "Performance Reviews",
+      path: "/intern/performance",
+      icon: Star,
+    },
+    {
+      label: "My Certificates",
+      path: "/intern/certificates",
+      icon: Award,
+    },
+    {
+  label: "My Offer Letter",
+  path: "/intern/offer-letter",
+  icon: FileText,
+},
   ];
 
   const handleLogout = () => {
@@ -40,7 +58,6 @@ export default function InternLayout() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Mobile overlay */}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/30 lg:hidden"
@@ -48,7 +65,6 @@ export default function InternLayout() {
         />
       )}
 
-      {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-200 transform transition-transform duration-300
         ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
@@ -107,7 +123,6 @@ export default function InternLayout() {
           </nav>
         </div>
 
-        {/* Sidebar bottom */}
         <div className="absolute bottom-0 left-0 right-0 p-5 border-t border-slate-100">
           <div className="bg-indigo-50 rounded-2xl p-4 mb-4">
             <p className="text-sm font-semibold text-indigo-900">
@@ -128,9 +143,7 @@ export default function InternLayout() {
         </div>
       </aside>
 
-      {/* Main area */}
       <div className="lg:ml-72 min-h-screen">
-        {/* Topbar */}
         <header className="h-20 bg-white border-b border-slate-200 px-5 md:px-8 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
@@ -167,7 +180,6 @@ export default function InternLayout() {
           </div>
         </header>
 
-        {/* Page content */}
         <main className="p-5 md:p-8">
           <Outlet />
         </main>

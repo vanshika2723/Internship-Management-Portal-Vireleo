@@ -6,15 +6,18 @@ import {
   Clock,
   LoaderCircle,
   AlertCircle,
-  ChevronRight,
   Send,
   Code2,
   Globe,
   CheckCircle,
   X,
+  Video,
+  ExternalLink,
+  Link as LinkIcon,
 } from "lucide-react";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 
@@ -24,37 +27,65 @@ const initialForm = {
   learning: "",
   challenges: "",
   nextSteps: "",
-  Code2Url: "",
+  githubUrl: "",
   liveProjectUrl: "",
   evidence: "",
+};
+
+const requirementLabels = {
+  githubUrl: "Final GitHub Repository URL",
+  liveProjectUrl: "Final Live Project URL",
+  fridayVideo: "Friday Working Video URL",
+  linkedinPost: "LinkedIn Post URL",
+  custom: "Additional Requirement",
+};
+
+const requirementIcons = {
+  githubUrl: Code2,
+  liveProjectUrl: Globe,
+  fridayVideo: Video,
+  linkedinPost: ExternalLink,
+  custom: LinkIcon,
 };
 
 export default function Tasks() {
   const [tasks, setTasks] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [weeklyProgress, setWeeklyProgress] = useState([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedTask, setSelectedTask] = useState(null);
   const [selectedDay, setSelectedDay] = useState("");
   const [form, setForm] = useState(initialForm);
+
+  const [selectedWeeklyTask, setSelectedWeeklyTask] = useState(null);
+  const [weeklyForm, setWeeklyForm] = useState({});
+
   const [submitting, setSubmitting] = useState(false);
+  const [weeklySubmitting, setWeeklySubmitting] = useState(false);
   const [success, setSuccess] = useState("");
 
   const token = localStorage.getItem("vimp_token");
 
   const fetchData = async () => {
     try {
-      const [taskResponse, submissionResponse] = await Promise.all([
-        fetch(`${API_URL}/weekly-tasks/my`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${API_URL}/task-submissions/my`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ]);
+      setError("");
+
+      const headers = {
+        Authorization: `Bearer ${token}`,
+      };
+
+      const [taskResponse, submissionResponse, progressResponse] =
+        await Promise.all([
+          fetch(`${API_URL}/weekly-tasks/my`, { headers }),
+          fetch(`${API_URL}/task-submissions/my`, { headers }),
+          fetch(`${API_URL}/weekly-progress/my`, { headers }),
+        ]);
 
       const taskData = await taskResponse.json();
       const submissionData = await submissionResponse.json();
+      const progressData = await progressResponse.json();
 
       if (!taskResponse.ok) {
         throw new Error(taskData.message || "Failed to fetch tasks.");
@@ -66,8 +97,21 @@ export default function Tasks() {
         );
       }
 
+      if (!progressResponse.ok) {
+        throw new Error(
+          progressData.message || "Failed to fetch weekly progress."
+        );
+      }
+
       setTasks(taskData.tasks || []);
       setSubmissions(submissionData.submissions || []);
+
+      setWeeklyProgress(
+        progressData.progress ||
+        progressData.weeklyProgress ||
+        progressData.submissions ||
+        []
+      );
     } catch (err) {
       setError(err.message || "Something went wrong.");
     } finally {
@@ -85,6 +129,15 @@ export default function Tasks() {
         item.weeklyTask?._id === taskId &&
         item.day === day
     );
+  };
+
+  const getWeeklyProgress = (taskId) => {
+    return weeklyProgress.find((item) => {
+      const progressTaskId =
+        item.weeklyTask?._id || item.weeklyTask;
+
+      return String(progressTaskId) === String(taskId);
+    });
   };
 
   const openSubmissionForm = (task, day) => {
@@ -105,7 +158,7 @@ export default function Tasks() {
             learning: existing.learning || "",
             challenges: existing.challenges || "",
             nextSteps: existing.nextSteps || "",
-            Code2Url: existing.Code2Url || "",
+            githubUrl: existing.githubUrl || "",
             liveProjectUrl: existing.liveProjectUrl || "",
             evidence: existing.evidence || "",
           }
@@ -113,11 +166,37 @@ export default function Tasks() {
     );
   };
 
+  const openWeeklyForm = (task) => {
+    const existing = getWeeklyProgress(task._id);
+
+    const values = {};
+
+    (task.weeklyRequirements || []).forEach((requirement) => {
+      const submitted = existing?.submittedRequirements?.find(
+        (item) => item.requirementType === requirement.requirementType
+      );
+
+      values[requirement.requirementType] = submitted?.value || "";
+    });
+
+    setSelectedWeeklyTask(task);
+    setWeeklyForm(values);
+    setSuccess("");
+    setError("");
+  };
+
   const handleChange = (e) => {
     setForm({
       ...form,
       [e.target.name]: e.target.value,
     });
+  };
+
+  const handleWeeklyChange = (requirementType, value) => {
+    setWeeklyForm((previous) => ({
+      ...previous,
+      [requirementType]: value,
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -163,17 +242,86 @@ export default function Tasks() {
     }
   };
 
+  const handleWeeklySubmit = async (e) => {
+    e.preventDefault();
+
+    if (!selectedWeeklyTask) return;
+
+    setWeeklySubmitting(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const submittedRequirements = Object.entries(weeklyForm)
+        .filter(([, value]) => value.trim() !== "")
+        .map(([requirementType, value]) => ({
+          requirementType,
+          value: value.trim(),
+        }));
+
+      const response = await fetch(
+        `${API_URL}/weekly-progress/submit`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            weeklyTaskId: selectedWeeklyTask._id,
+            submittedRequirements,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Weekly progress submission failed."
+        );
+      }
+
+      setSuccess(
+        data.message || "Weekly progress submitted successfully."
+      );
+
+      await fetchData();
+
+      setSelectedWeeklyTask(null);
+      setWeeklyForm({});
+    } catch (err) {
+      setError(err.message || "Something went wrong.");
+    } finally {
+      setWeeklySubmitting(false);
+    }
+  };
+
   const getStatusStyle = (status) => {
     switch (status) {
       case "Accepted":
+      case "Approved / Counted":
         return "bg-emerald-50 text-emerald-700";
+
       case "Needs Revision":
-        return "bg-amber-50 text-amber-700";
+      case "Incomplete":
       case "Rejected":
-        return "bg-red-50 text-red-700";
-      default:
+        return "bg-amber-50 text-amber-700";
+
+      case "Pending Review":
         return "bg-blue-50 text-blue-700";
+
+      default:
+        return "bg-slate-100 text-slate-600";
     }
+  };
+
+  const getRequirementLabel = (requirement) => {
+    return (
+      requirement.title ||
+      requirementLabels[requirement.requirementType] ||
+      "Additional Requirement"
+    );
   };
 
   return (
@@ -191,7 +339,7 @@ export default function Tasks() {
           </h1>
 
           <p className="mt-2 text-slate-500">
-            Complete your daily tasks and submit your progress for review.
+            Complete your daily tasks and submit your weekly progress for Admin review.
           </p>
         </div>
 
@@ -203,6 +351,14 @@ export default function Tasks() {
           </div>
         )}
 
+        {/* Error Message */}
+        {error && !selectedTask && !selectedWeeklyTask && (
+          <div className="mb-5 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-red-600">
+            <AlertCircle size={20} />
+            {error}
+          </div>
+        )}
+
         {/* Summary */}
         <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -210,6 +366,7 @@ export default function Tasks() {
               <div className="rounded-xl bg-violet-100 p-3 text-violet-600">
                 <ClipboardList size={22} />
               </div>
+
               <div>
                 <p className="text-sm text-slate-500">
                   Assigned Weekly Tasks
@@ -226,6 +383,7 @@ export default function Tasks() {
               <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
                 <CalendarDays size={22} />
               </div>
+
               <div>
                 <p className="text-sm text-slate-500">
                   Submitted Daily Tasks
@@ -245,16 +403,6 @@ export default function Tasks() {
               className="animate-spin text-violet-600"
               size={32}
             />
-          </div>
-        )}
-
-        {/* Error */}
-        {!loading && error && !selectedTask && (
-          <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-red-600">
-            <div className="flex items-center gap-2">
-              <AlertCircle size={20} />
-              <p>{error}</p>
-            </div>
           </div>
         )}
 
@@ -279,159 +427,231 @@ export default function Tasks() {
         {/* Weekly Task Cards */}
         {!loading && tasks.length > 0 && (
           <div className="space-y-6">
-            {tasks.map((task) => (
-              <div
-                key={task._id}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
-              >
-                {/* Task Header */}
-                <div className="border-b border-slate-100 p-6">
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                    <div>
-                      <span className="inline-flex rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
-                        {task.weekLabel}
-                      </span>
+            {tasks.map((task) => {
+              const progress = getWeeklyProgress(task._id);
+              const requirements = task.weeklyRequirements || [];
 
-                      <h2 className="mt-3 text-xl font-bold text-slate-900">
-                        {task.title}
-                      </h2>
+              return (
+                <div
+                  key={task._id}
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                >
+                  {/* Task Header */}
+                  <div className="border-b border-slate-100 p-6">
+                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+                      <div>
+                        <span className="inline-flex rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
+                          {task.weekLabel}
+                        </span>
 
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        {task.description}
-                      </p>
+                        <h2 className="mt-3 text-xl font-bold text-slate-900">
+                          {task.title}
+                        </h2>
+
+                        <p className="mt-2 text-sm leading-6 text-slate-500">
+                          {task.description}
+                        </p>
+                      </div>
+
+                      <div className="shrink-0 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
+                        {task.status}
+                      </div>
                     </div>
 
-                    <div className="shrink-0 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
-                      {task.status}
+                    {/* Dates */}
+                    <div className="mt-5 flex flex-wrap gap-4 text-sm text-slate-500">
+                      <div className="flex items-center gap-2">
+                        <CalendarDays size={16} />
+                        Start:{" "}
+                        {new Date(task.startDate).toLocaleDateString("en-IN")}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Clock size={16} />
+                        End:{" "}
+                        {new Date(task.endDate).toLocaleDateString("en-IN")}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Dates */}
-                  <div className="mt-5 flex flex-wrap gap-4 text-sm text-slate-500">
-                    <div className="flex items-center gap-2">
-                      <CalendarDays size={16} />
-                      Start:{" "}
-                      {new Date(task.startDate).toLocaleDateString("en-IN")}
-                    </div>
+                  {/* Daily Tasks */}
+                  <div className="p-6">
+                    <h3 className="mb-4 font-semibold text-slate-800">
+                      Daily Plan
+                    </h3>
 
-                    <div className="flex items-center gap-2">
-                      <Clock size={16} />
-                      End:{" "}
-                      {new Date(task.endDate).toLocaleDateString("en-IN")}
-                    </div>
-                  </div>
-                </div>
+                    <div className="space-y-3">
+                      {weekdays.map((day) => {
+                        const dayTasks = task.dailyTasks?.filter(
+                          (item) => item.day === day
+                        );
 
-                {/* Daily Tasks */}
-                <div className="p-6">
-                  <h3 className="mb-4 font-semibold text-slate-800">
-                    Daily Plan
-                  </h3>
+                        const submission = getSubmission(task._id, day);
 
-                  <div className="space-y-3">
-                    {weekdays.map((day) => {
-                      const dayTasks = task.dailyTasks?.filter(
-                        (item) => item.day === day
-                      );
+                        return (
+                          <div
+                            key={day}
+                            className="rounded-xl border border-slate-100 bg-slate-50 p-4"
+                          >
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                              <h4 className="font-semibold text-slate-800">
+                                {day}
+                              </h4>
 
-                      const submission = getSubmission(task._id, day);
+                              {submission ? (
+                                <span
+                                  className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(
+                                    submission.status
+                                  )}`}
+                                >
+                                  {submission.status}
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-slate-200 px-3 py-1 text-xs text-slate-600">
+                                  Not Submitted
+                                </span>
+                              )}
+                            </div>
 
-                      return (
-                        <div
-                          key={day}
-                          className="rounded-xl border border-slate-100 bg-slate-50 p-4"
-                        >
-                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                            <h4 className="font-semibold text-slate-800">
-                              {day}
-                            </h4>
+                            {dayTasks?.length > 0 ? (
+                              <div className="space-y-3">
+                                {dayTasks.map((dailyTask, index) => (
+                                  <div key={index} className="flex gap-3">
+                                    <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-violet-500" />
 
-                            {submission ? (
-                              <span
-                                className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(
-                                  submission.status
-                                )}`}
-                              >
-                                {submission.status}
-                              </span>
+                                    <div>
+                                      <p className="text-sm font-medium text-slate-700">
+                                        {dailyTask.title}
+                                      </p>
+
+                                      {dailyTask.description && (
+                                        <p className="mt-1 text-sm text-slate-500">
+                                          {dailyTask.description}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
                             ) : (
-                              <span className="rounded-full bg-slate-200 px-3 py-1 text-xs text-slate-600">
-                                Not Submitted
-                              </span>
+                              <p className="text-sm text-slate-400">
+                                No tasks added for this day.
+                              </p>
+                            )}
+
+                            {dayTasks?.length > 0 && (
+                              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                                {submission?.adminFeedback && (
+                                  <p className="text-sm text-amber-700">
+                                    Admin Feedback: {submission.adminFeedback}
+                                  </p>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={submission?.status === "Accepted"}
+                                  onClick={() => openSubmissionForm(task, day)}
+                                  className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-emerald-600"
+                                >
+                                  {submission?.status === "Accepted" ? (
+                                    <>
+                                      <CheckCircle size={16} />
+                                      Accepted
+                                    </>
+                                  ) : submission ? (
+                                    <>
+                                      <Send size={16} />
+                                      Revise / Resubmit
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Send size={16} />
+                                      Submit Task
+                                    </>
+                                  )}
+                                </button>
+                              </div>
                             )}
                           </div>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-                          {dayTasks?.length > 0 ? (
-                            <div className="space-y-3">
-                              {dayTasks.map((dailyTask, index) => (
-                                <div key={index} className="flex gap-3">
-                                  <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-violet-500" />
+                  {/* Weekly Progress Section */}
+                  <div className="border-t border-slate-100 bg-violet-50/40 p-6">
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                      <div>
+                        <h3 className="text-lg font-bold text-slate-900">
+                          Weekly Progress Submission
+                        </h3>
 
-                                  <div>
-                                    <p className="text-sm font-medium text-slate-700">
-                                      {dailyTask.title}
-                                    </p>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Submit your final project links and Friday demonstration.
+                        </p>
+                      </div>
 
-                                    {dailyTask.description && (
-                                      <p className="mt-1 text-sm text-slate-500">
-                                        {dailyTask.description}
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-                              ))
-                            }
-                            </div>
-                          ) : (
-                            <p className="text-sm text-slate-400">
-                              No tasks added for this day.
-                            </p>
-                          )}
+                      {progress && (
+                        <span
+                          className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${getStatusStyle(
+                            progress.status
+                          )}`}
+                        >
+                          {progress.status}
+                        </span>
+                      )}
+                    </div>
 
-                          {dayTasks?.length > 0 && (
-                            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                              {submission?.adminFeedback && (
-                                <p className="text-sm text-amber-700">
-                                  Admin Feedback: {submission.adminFeedback}
-                                </p>
-                              )}
+                    {progress?.missingItems?.length > 0 && (
+                      <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                        <p className="mb-2 text-sm font-semibold text-amber-800">
+                          Items still missing:
+                        </p>
 
-                              <button
-                                type="button"
-                                disabled={submission?.status === "Accepted"}
-                                onClick={() => openSubmissionForm(task, day)}
-                                className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-emerald-600"
-                              >
-                                {submission?.status === "Accepted" ? (
-                                  <>
-                                    <CheckCircle size={16} />
-                                    Accepted
-                                  </>
-                                ) : submission ? (
-                                  <>
-                                    <Send size={16} />
-                                    Revise / Resubmit
-                                  </>
-                                ) : (
-                                  <>
-                                    <Send size={16} />
-                                    Submit Task
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                        <ul className="list-inside list-disc space-y-1 text-sm text-amber-700">
+                          {progress.missingItems.map((item, index) => (
+                            <li key={index}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {progress?.adminFeedback && (
+                      <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-700">
+                        <strong>Admin Feedback:</strong>{" "}
+                        {progress.adminFeedback}
+                      </div>
+                    )}
+
+                    {progress?.status === "Approved / Counted" ? (
+                      <div className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-700">
+                        <CheckCircle size={19} />
+                        This week has been approved and counted.
+                      </div>
+                    ) : (
+                     <button
+  type="button"
+  disabled={progress?.status === "Pending Review"}
+  onClick={() => openWeeklyForm(task)}
+  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+>
+  <Send size={17} />
+  {progress?.status === "Pending Review"
+    ? "Waiting for Admin Review"
+    : progress
+      ? "Update / Resubmit Weekly Progress"
+      : "Submit Weekly Progress"}
+</button>
+                       
+                    )}
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
-        {/* Submission Form */}
+        {/* Daily Submission Form */}
         {selectedTask && (
           <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="mb-6 flex items-start justify-between gap-3">
@@ -472,6 +692,7 @@ export default function Tasks() {
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Work Completed *
                 </label>
+
                 <textarea
                   name="workCompleted"
                   value={form.workCompleted}
@@ -487,6 +708,7 @@ export default function Tasks() {
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Work in Progress
                 </label>
+
                 <textarea
                   name="workInProgress"
                   value={form.workInProgress}
@@ -501,6 +723,7 @@ export default function Tasks() {
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Learning / Skills *
                 </label>
+
                 <textarea
                   name="learning"
                   value={form.learning}
@@ -516,6 +739,7 @@ export default function Tasks() {
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Challenges / Blockers
                 </label>
+
                 <textarea
                   name="challenges"
                   value={form.challenges}
@@ -530,6 +754,7 @@ export default function Tasks() {
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Next Steps
                 </label>
+
                 <textarea
                   name="nextSteps"
                   value={form.nextSteps}
@@ -544,14 +769,15 @@ export default function Tasks() {
                 <div>
                   <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
                     <Code2 size={17} />
-                    Code2 Repository URL
+                    GitHub Repository URL
                   </label>
+
                   <input
                     type="url"
-                    name="Code2Url"
-                    value={form.Code2Url}
+                    name="githubUrl"
+                    value={form.githubUrl}
                     onChange={handleChange}
-                    placeholder="https://Code2.com/username/project"
+                    placeholder="https://github.com/username/project"
                     className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-500"
                   />
                 </div>
@@ -561,6 +787,7 @@ export default function Tasks() {
                     <Globe size={17} />
                     Live Project URL
                   </label>
+
                   <input
                     type="url"
                     name="liveProjectUrl"
@@ -576,6 +803,7 @@ export default function Tasks() {
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                   Evidence / Screenshot Link
                 </label>
+
                 <input
                   type="url"
                   name="evidence"
@@ -609,6 +837,136 @@ export default function Tasks() {
                   type="button"
                   onClick={() => {
                     setSelectedTask(null);
+                    setError("");
+                  }}
+                  className="rounded-xl border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Weekly Progress Form */}
+        {selectedWeeklyTask && (
+          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mb-6 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-violet-600">
+                  Weekly Submission
+                </p>
+
+                <h2 className="mt-1 text-xl font-bold text-slate-900">
+                  {selectedWeeklyTask.weekLabel} - {selectedWeeklyTask.title}
+                </h2>
+
+                <p className="mt-1 text-sm text-slate-500">
+                  Provide the links for all configured weekly requirements.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedWeeklyTask(null);
+                  setError("");
+                }}
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {error && (
+              <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleWeeklySubmit} className="space-y-5">
+              {(selectedWeeklyTask.weeklyRequirements || []).length === 0 ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700">
+                  No weekly requirements have been configured for this task.
+                  Please contact your Admin.
+                </div>
+              ) : (
+                (selectedWeeklyTask.weeklyRequirements || []).map(
+                  (requirement, index) => {
+                    const Icon =
+                      requirementIcons[requirement.requirementType] ||
+                      LinkIcon;
+
+                    return (
+                      <div key={`${requirement.requirementType}-${index}`}>
+                        <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                          <Icon size={17} />
+                          {getRequirementLabel(requirement)}
+
+                          {requirement.isMandatory && (
+                            <span className="text-red-500">*</span>
+                          )}
+
+                          {!requirement.isMandatory && (
+                            <span className="text-xs font-normal text-slate-400">
+                              (Optional)
+                            </span>
+                          )}
+                        </label>
+
+                        <input
+                          type="url"
+                          value={
+                            weeklyForm[requirement.requirementType] || ""
+                          }
+                          onChange={(e) =>
+                            handleWeeklyChange(
+                              requirement.requirementType,
+                              e.target.value
+                            )
+                          }
+                          required={requirement.isMandatory}
+                          placeholder="https://..."
+                          className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                        />
+
+                        {requirement.description && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            {requirement.description}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  }
+                )
+              )}
+
+              <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-5">
+                <button
+                  type="submit"
+                  disabled={
+                    weeklySubmitting ||
+                    (selectedWeeklyTask.weeklyRequirements || []).length === 0
+                  }
+                  className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {weeklySubmitting ? (
+                    <>
+                      <LoaderCircle size={18} className="animate-spin" />
+                      Submitting...
+                    </>
+                  ) : (
+                    <>
+                      <Send size={18} />
+                      Submit Weekly Progress
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedWeeklyTask(null);
                     setError("");
                   }}
                   className="rounded-xl border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"

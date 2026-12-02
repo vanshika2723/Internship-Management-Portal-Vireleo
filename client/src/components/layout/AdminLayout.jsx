@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { Link, useLocation, useNavigate, Outlet } from "react-router-dom";
 import {
@@ -9,13 +8,16 @@ import {
   CalendarCheck,
   Menu,
   X,
-   
+  Star,
   CalendarDays,
- 
   LogOut,
   GraduationCap,
   ChevronRight,
   Bell,
+  ClipboardCheck,
+   Award,
+  CheckCircle,
+  FileText,
 } from "lucide-react";
 
 export default function AdminLayout() {
@@ -25,14 +27,33 @@ export default function AdminLayout() {
 
   const user = JSON.parse(localStorage.getItem("vimp_user") || "{}");
 
-  const menuItems = [
-    { label: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
-    { label: "Intern Management", path: "/admin/interns", icon: Users },
-    { label: "Weekly Tasks", path: "/admin/weekly-tasks", icon: ClipboardList },
-    { label: "Daily Task Reviews", path: "/admin/daily-task-reviews", icon: FileCheck },
-    { label: "Attendance", path: "/admin/attendance", icon: CalendarCheck },
-    { label: "Leave Management", path: "/admin/leaves", icon: CalendarDays },
-  ];
+const menuItems = [
+  { label: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Intern Management", path: "/admin/interns", icon: Users },
+  { label: "Trial Evaluation", path: "/admin/trial-evaluation", icon: ClipboardCheck },
+  { label: "Weekly Tasks", path: "/admin/weekly-tasks", icon: ClipboardList },
+  {
+  label: "Weekly Progress Reviews",
+  path: "/admin/weekly-progress-reviews",
+  icon: ClipboardCheck,
+},
+  { label: "Daily Task Reviews", path: "/admin/daily-task-reviews", icon: FileCheck },
+  { label: "Attendance", path: "/admin/attendance", icon: CalendarCheck },
+  { label: "Attendance Corrections", path: "/admin/attendance-corrections", icon: ClipboardCheck },
+  { label: "Leave Management", path: "/admin/leaves", icon: CalendarDays },
+  { label: "Performance Reviews", path: "/admin/performance-reviews", icon: Star },
+  {
+    label: "Completion Approval",
+    path: "/admin/completion-approval",
+    icon: CheckCircle,
+  },
+  { label: "Certificates", path: "/admin/certificates", icon: Award },
+  {
+  label: "Offer Letters",
+  path: "/admin/offer-letters",
+  icon: FileText,
+},
+];
 
   const handleLogout = () => {
     localStorage.removeItem("vimp_token");
@@ -86,7 +107,10 @@ export default function AdminLayout() {
           <nav className="space-y-1">
             {menuItems.map((item) => {
               const Icon = item.icon;
-              const active = location.pathname === item.path;
+
+              const active =
+                location.pathname === item.path ||
+                location.pathname.startsWith(`${item.path}/`);
 
               return (
                 <Link
@@ -147,7 +171,9 @@ export default function AdminLayout() {
 
             <div>
               <p className="text-sm text-slate-500">Admin Workspace</p>
-              <h2 className="font-semibold text-slate-800">Management Panel</h2>
+              <h2 className="font-semibold text-slate-800">
+                Management Panel
+              </h2>
             </div>
           </div>
 

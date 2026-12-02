@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
 
@@ -70,13 +69,53 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
-
+completedWeeks: {
+  type: Number,
+  default: 0,
+  min: 0,
+},
     githubProfile: {
       type: String,
       default: "",
     },
 
     linkedinProfile: {
+      type: String,
+      default: "",
+    },
+
+    // Internship Status
+    internshipStatus: {
+      type: String,
+      enum: ["Ongoing", "Completed", "Extended", "Withdrawn", "Terminated"],
+      default: "Ongoing",
+    },
+
+    // Internship Completion Date
+    completionDate: {
+      type: Date,
+      default: null,
+    },
+
+    // Final Admin Approval
+    completionApproved: {
+      type: Boolean,
+      default: false,
+    },
+
+    completionApprovedAt: {
+      type: Date,
+      default: null,
+    },
+
+    completionApprovedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    // Admin Remarks
+    completionRemarks: {
       type: String,
       default: "",
     },

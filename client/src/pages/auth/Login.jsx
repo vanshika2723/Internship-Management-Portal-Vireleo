@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import {
   Eye,
   EyeOff,
@@ -255,7 +255,17 @@ export default function Login() {
                 )}
               </button>
             </form>
-
+<div className="mt-6 text-center">
+  <p className="text-sm text-slate-500">
+    Don't have an account?{" "}
+    <Link
+      to="/register"
+      className="font-semibold text-blue-600 hover:text-blue-700"
+    >
+      Create Account
+    </Link>
+  </p>
+</div>
             <div className="mt-8 border-t border-slate-100 pt-6 text-center">
               <p className="text-xs text-slate-400">
                 Access is provided to authorized VIRELEO interns and administrators.

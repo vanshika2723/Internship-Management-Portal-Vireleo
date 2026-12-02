@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const weeklyTaskSchema = new mongoose.Schema(
@@ -11,6 +12,7 @@ const weeklyTaskSchema = new mongoose.Schema(
     weekLabel: {
       type: String,
       required: true,
+      trim: true,
     },
 
     description: {
@@ -46,11 +48,50 @@ const weeklyTaskSchema = new mongoose.Schema(
         title: {
           type: String,
           required: true,
+          trim: true,
         },
 
         description: {
           type: String,
           default: "",
+        },
+
+        mandatory: {
+          type: Boolean,
+          default: true,
+        },
+      },
+    ],
+
+    // Configurable weekly deliverables checklist
+    weeklyRequirements: [
+      {
+        requirementType: {
+          type: String,
+          enum: [
+            "githubUrl",
+            "liveProjectUrl",
+            "fridayVideo",
+            "linkedinPost",
+            "custom",
+          ],
+          required: true,
+        },
+
+        title: {
+          type: String,
+          required: true,
+          trim: true,
+        },
+
+        description: {
+          type: String,
+          default: "",
+        },
+
+        isMandatory: {
+          type: Boolean,
+          default: true,
         },
       },
     ],

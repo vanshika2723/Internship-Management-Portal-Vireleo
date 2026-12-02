@@ -156,9 +156,9 @@ const getMySubmissions = async (req, res) => {
 const getAllSubmissions = async (req, res) => {
   try {
     const submissions = await TaskSubmission.find()
-      .populate("intern", "name email")
+      .populate("intern", "fullName email")
       .populate("weeklyTask", "title weekLabel")
-      .populate("reviewedBy", "name email")
+      .populate("reviewedBy", "fullName email")
       .sort({ createdAt: -1 });
 
     res.status(200).json({

@@ -1,4 +1,5 @@
 
+import { useEffect, useState } from "react";
 import {
   GraduationCap,
   ClipboardList,
@@ -7,10 +8,48 @@ import {
   ArrowRight,
   CheckCircle2,
   CircleUserRound,
+  CalendarDays,
 } from "lucide-react";
 
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
 export default function Dashboard() {
-  const user = JSON.parse(localStorage.getItem("vimp_user") || "{}");
+  const [user, setUser] = useState(() =>
+    JSON.parse(localStorage.getItem("vimp_user") || "{}")
+  );
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const token = localStorage.getItem("vimp_token");
+
+        if (!token) return;
+
+        const response = await fetch(`${API_URL}/auth/me`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Unable to fetch profile");
+        }
+
+        const updatedUser = data.user || data;
+        setUser(updatedUser);
+        localStorage.setItem("vimp_user", JSON.stringify(updatedUser));
+      } catch (error) {
+        console.error("Dashboard Profile Error:", error);
+      }
+    };
+
+    fetchProfile();
+  }, []);
+
+  const completedWeeks = Number(user.completedWeeks || 0);
 
   const stats = [
     {
@@ -28,16 +67,16 @@ export default function Dashboard() {
       color: "violet",
     },
     {
-      title: "Completed Tasks",
-      value: "0",
-      subtitle: "Tasks completed",
-      icon: CheckCircle2,
+      title: "Completed Weeks",
+      value: completedWeeks,
+      subtitle: "Admin approved weeks",
+      icon: CalendarDays,
       color: "emerald",
     },
     {
       title: "Internship Progress",
-      value: "0%",
-      subtitle: "Overall progress",
+      value: `${completedWeeks} Weeks`,
+      subtitle: "Successfully counted weeks",
       icon: Clock,
       color: "amber",
     },
@@ -53,7 +92,6 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-[#f5f7fb] p-5 sm:p-8">
       <div className="mx-auto max-w-7xl space-y-8">
-
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -154,7 +192,6 @@ export default function Dashboard() {
 
         {/* Main Content */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-
           {/* Daily Checklist */}
           <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between">
@@ -247,14 +284,13 @@ export default function Dashboard() {
             </h4>
 
             <p className="mt-1 text-sm text-slate-500">
-              Attendance, tasks, reports, and reviews will be tracked
+              Attendance, tasks, reports, and weekly approvals will be tracked
               throughout your internship.
             </p>
           </div>
 
           <ArrowRight size={18} className="ml-auto mt-1 text-slate-400" />
         </div>
-
       </div>
     </div>
   );

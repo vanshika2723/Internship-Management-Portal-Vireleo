@@ -1,3 +1,4 @@
+
 const WeeklyTask = require("../models/WeeklyTask");
 const User = require("../models/User");
 
@@ -12,6 +13,7 @@ const createWeeklyTask = async (req, res) => {
       endDate,
       assignedTo,
       dailyTasks,
+      weeklyRequirements,
     } = req.body;
 
     if (
@@ -32,6 +34,17 @@ const createWeeklyTask = async (req, res) => {
       });
     }
 
+    // Validate array inputs
+    if (
+      (assignedTo && !Array.isArray(assignedTo)) ||
+      (dailyTasks && !Array.isArray(dailyTasks)) ||
+      (weeklyRequirements && !Array.isArray(weeklyRequirements))
+    ) {
+      return res.status(400).json({
+        message: "Invalid weekly task data.",
+      });
+    }
+
     // Validate assigned interns
     if (assignedTo && assignedTo.length > 0) {
       const interns = await User.find({
@@ -46,6 +59,7 @@ const createWeeklyTask = async (req, res) => {
       }
     }
 
+    // Create weekly task with mandatory checklist
     const weeklyTask = await WeeklyTask.create({
       title,
       weekLabel,
@@ -54,6 +68,7 @@ const createWeeklyTask = async (req, res) => {
       endDate,
       assignedTo: assignedTo || [],
       dailyTasks: dailyTasks || [],
+      weeklyRequirements: weeklyRequirements || [],
       createdBy: req.user.id || req.user._id,
     });
 
@@ -66,6 +81,7 @@ const createWeeklyTask = async (req, res) => {
 
     res.status(500).json({
       message: "Server error while creating weekly task.",
+      error: error.message,
     });
   }
 };
@@ -74,8 +90,8 @@ const createWeeklyTask = async (req, res) => {
 const getAllWeeklyTasks = async (req, res) => {
   try {
     const tasks = await WeeklyTask.find()
-      .populate("assignedTo", "name email")
-      .populate("createdBy", "name email")
+      .populate("assignedTo", "name fullName email")
+      .populate("createdBy", "name fullName email")
       .sort({ createdAt: -1 });
 
     res.status(200).json({

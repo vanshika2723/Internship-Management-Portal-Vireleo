@@ -5,9 +5,11 @@ import Profile from "./pages/intern/Profile";
 import InternDashboard from "./pages/intern/Dashboard";
 import InternLayout from "./components/layout/InternLayout";
 import AdminLayout from "./components/layout/AdminLayout";
+import VerifyCertificate from "./pages/public/VerifyCertificate";
 import LeaveManagement from "./pages/admin/LeaveManagement";
 import Attendance from "./pages/intern/Attendance";
 import DailyReport from "./pages/intern/DailyReport";
+import Home from "./pages/public/Home";
 import Tasks from "./pages/intern/Tasks";
 import LeaveApplication from "./pages/intern/LeaveApplication";
 import InternManagement from "./pages/admin/InternManagement";
@@ -15,6 +17,16 @@ import WeeklyTasks from "./pages/admin/WeeklyTasks";
 import AdminDashboard from "./pages/admin/Dashboard";
 import DailyTaskReviews from "./pages/admin/DailyTaskReviews";
 import AttendanceManagement from "./pages/admin/AttendanceManagement";
+import AttendanceCorrections from "./pages/admin/AttendanceCorrections";
+import PerformanceReviews from "./pages/PerformanceReviews";
+import WeeklyProgressReviews from "./pages/admin/WeeklyProgressReviews";
+import Certificates from "./pages/admin/Certificates";
+import CompletionApproval from "./pages/admin/CompletionApproval";
+import Register from "./pages/auth/Register";
+import MyCertificates from "./pages/intern/MyCertificates";
+import MyOfferLetter from "./pages/intern/MyOfferLetter";
+import TrialEvaluation from "./pages/admin/TrialEvaluation";
+import OfferLetters from "./pages/admin/OfferLetters";
 
 function NotFound() {
   return <div>404 - Page Not Found</div>;
@@ -24,10 +36,19 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+       <Route path="/" element={<Home />} />
 
         <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+      <Route
+  path="/verify-certificate"
+  element={<VerifyCertificate />}
+/>
 
+<Route
+  path="/verify-certificate/:certificateId"
+  element={<VerifyCertificate />}
+/>
         {/* Intern Workspace */}
         <Route path="/intern" element={<InternLayout />}>
           <Route index element={<Navigate to="dashboard" replace />} />
@@ -37,6 +58,9 @@ export default function App() {
           <Route path="daily-report" element={<DailyReport />} />
           <Route path="tasks" element={<Tasks />} />
           <Route path="leave" element={<LeaveApplication />} />
+          <Route path="performance" element={<PerformanceReviews />} />
+          <Route path="certificates" element={<MyCertificates />} />
+          <Route path="offer-letter" element={<MyOfferLetter />} />
         </Route>
 
         {/* Admin Workspace */}
@@ -47,7 +71,20 @@ export default function App() {
           <Route path="daily-task-reviews" element={<DailyTaskReviews />} />
           <Route path="interns" element={<InternManagement />} />
           <Route path="attendance" element={<AttendanceManagement />} />
+          <Route
+  path="weekly-progress-reviews"
+  element={<WeeklyProgressReviews />}
+/>
+          <Route
+            path="attendance-corrections"
+            element={<AttendanceCorrections />}
+          />
           <Route path="leaves" element={<LeaveManagement />} />
+          <Route path="performance-reviews" element={<PerformanceReviews />} />
+          <Route path="certificates" element={<Certificates />} />
+          <Route path="completion-approval" element={<CompletionApproval />} />
+          <Route path="trial-evaluation" element={<TrialEvaluation />} />
+          <Route path="offer-letters" element={<OfferLetters />} />
         </Route>
 
         {/* 404 */}
