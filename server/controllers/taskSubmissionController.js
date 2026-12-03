@@ -1,6 +1,34 @@
 
 const TaskSubmission = require("../models/TaskSubmission");
 const WeeklyTask = require("../models/WeeklyTask");
+const Notification = require("../models/Notification");
+const User = require("../models/User");
+
+// Notify all admins when an intern submits a daily task
+const notifyAdminsAboutSubmission = async (internId, weeklyTask, day) => {
+  try {
+    const [intern, admins] = await Promise.all([
+      User.findById(internId).select("fullName"),
+      User.find({ role: "Admin" }).select("_id"),
+    ]);
+
+    if (!admins.length) return;
+
+    const internName = intern?.fullName || "An Intern";
+
+    await Notification.insertMany(
+      admins.map((admin) => ({
+        user: admin._id,
+        title: "Daily Task Submitted",
+        message: `${internName} has submitted the ${day} task for "${weeklyTask.title}". Please review the submission.`,
+        type: "Task",
+        link: "/admin/task-submissions",
+      }))
+    );
+  } catch (error) {
+    console.error("Admin Submission Notification Error:", error);
+  }
+};
 
 // @desc    Intern submits daily task
 // @route   POST /api/task-submissions/submit
@@ -89,6 +117,12 @@ const submitDailyTask = async (req, res) => {
 
       await existingSubmission.save();
 
+      await notifyAdminsAboutSubmission(
+        req.user._id,
+        weeklyTask,
+        day
+      );
+
       return res.status(200).json({
         success: true,
         message: "Task submission updated successfully.",
@@ -109,6 +143,12 @@ const submitDailyTask = async (req, res) => {
       liveProjectUrl: liveProjectUrl || "",
       evidence: evidence || "",
     });
+
+    await notifyAdminsAboutSubmission(
+      req.user._id,
+      weeklyTask,
+      day
+    );
 
     res.status(201).json({
       success: true,
@@ -199,6 +239,12 @@ const reviewSubmission = async (req, res) => {
         message: "Submission not found.",
       });
     }
+    if (submission.status === "Accepted") {
+  return res.status(400).json({
+    success: false,
+    message: "This submission has already been accepted.",
+  });
+}
 
     submission.status = status;
     submission.adminFeedback = adminFeedback || "";

@@ -417,8 +417,10 @@ const updateInternStartDate = async (req, res) => {
     const trialEndDate = new Date(parsedStartDate);
     trialEndDate.setDate(trialEndDate.getDate() + 2);
 
-    intern.startDate = parsedStartDate;
-    await intern.save();
+  intern.startDate = parsedStartDate;
+intern.trialStatus = "In Progress";
+
+await intern.save();
 
     if (!trialReview) {
       trialReview = await TrialReview.create({
@@ -449,6 +451,70 @@ const updateInternStartDate = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to update internship start date",
+    });
+  }
+};
+
+// Update Intern Expected End Date
+const updateInternEndDate = async (req, res) => {
+  try {
+    const { expectedEndDate } = req.body;
+
+    if (!expectedEndDate) {
+      return res.status(400).json({
+        success: false,
+        message: "Expected internship end date is required",
+      });
+    }
+
+    const parsedEndDate = new Date(expectedEndDate);
+
+    if (Number.isNaN(parsedEndDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid expected end date",
+      });
+    }
+
+    const intern = await User.findById(req.params.id);
+
+    if (!intern || intern.role !== "Intern") {
+      return res.status(404).json({
+        success: false,
+        message: "Intern not found",
+      });
+    }
+
+    if (
+      intern.startDate &&
+      parsedEndDate <= new Date(intern.startDate)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Expected end date must be after internship start date",
+      });
+    }
+
+    intern.expectedEndDate = parsedEndDate;
+
+    await intern.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Expected internship end date updated successfully",
+      intern: {
+        _id: intern._id,
+        fullName: intern.fullName,
+        startDate: intern.startDate,
+        expectedEndDate: intern.expectedEndDate,
+      },
+    });
+  } catch (error) {
+    console.error("UPDATE END DATE ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update expected internship end date",
     });
   }
 };
@@ -692,18 +758,116 @@ const decideTrial = async (req, res) => {
     trialReview.reviewedBy = req.user._id;
     trialReview.reviewedAt = new Date();
 
-    await trialReview.save();
+  await trialReview.save();
 
-    return res.status(200).json({
-      success: true,
-      message: `Trial ${decision.toLowerCase()} successfully`,
-      trialReview,
-    });
+const intern = await User.findById(req.params.id);
+
+if (intern && intern.role === "Intern") {
+  intern.trialStatus =
+    decision === "Approved" ? "Passed" : "Failed";
+
+  await intern.save();
+}
+
+return res.status(200).json({
+  success: true,
+  message: `Trial ${decision.toLowerCase()} successfully`,
+  trialReview,
+  trialStatus: intern?.trialStatus,
+});
   } catch (error) {
     console.error("DECIDE TRIAL ERROR:", error);
     return res.status(500).json({
       success: false,
       message: "Failed to submit trial decision",
+    });
+  }
+};
+// Update Intern Department and Batch
+const updateInternDetails = async (req, res) => {
+  try {
+    const { department, batch } = req.body;
+
+    const intern = await User.findById(req.params.id);
+
+    if (!intern || intern.role !== "Intern") {
+      return res.status(404).json({
+        success: false,
+        message: "Intern not found",
+      });
+    }
+
+    if (
+      typeof department !== "string" ||
+      !department.trim() ||
+      typeof batch !== "string" ||
+      !batch.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Department and batch are required",
+      });
+    }
+
+    intern.department = department.trim();
+    intern.batch = batch.trim();
+
+    await intern.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Intern department and batch updated successfully",
+      intern,
+    });
+  } catch (error) {
+    console.error("UPDATE INTERN DETAILS ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update intern details",
+    });
+  }
+};
+// Assign Supervisor to Intern
+const assignSupervisor = async (req, res) => {
+  try {
+    const { supervisor } = req.body;
+
+    if (typeof supervisor !== "string" || !supervisor.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Supervisor name is required",
+      });
+    }
+
+    const intern = await User.findById(req.params.id);
+
+    if (!intern || intern.role !== "Intern") {
+      return res.status(404).json({
+        success: false,
+        message: "Intern not found",
+      });
+    }
+
+    intern.supervisor = supervisor.trim();
+
+    await intern.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Supervisor assigned successfully",
+      intern: {
+        _id: intern._id,
+        fullName: intern.fullName,
+        supervisor: intern.supervisor,
+      },
+    });
+  } catch (error) {
+    console.error("ASSIGN SUPERVISOR ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to assign supervisor",
     });
   }
 };
@@ -723,4 +887,7 @@ module.exports = {
 deactivateIntern,
 suspendIntern,
 unsuspendIntern,
+  assignSupervisor,
+  updateInternDetails,
+  updateInternEndDate,
 };

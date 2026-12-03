@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   Users,
@@ -35,7 +34,6 @@ export default function InternManagement() {
     if (!date) return "";
 
     const d = new Date(date);
-
     if (Number.isNaN(d.getTime())) return "";
 
     const year = d.getFullYear();
@@ -251,11 +249,23 @@ export default function InternManagement() {
     }
   };
 
+  // Handle start date changes
   const handleStartDateChange = (internId, newDate) => {
     setInterns((prev) =>
       prev.map((intern) =>
         intern._id === internId
           ? { ...intern, editedStartDate: newDate }
+          : intern
+      )
+    );
+  };
+
+  // Handle expected end date changes
+  const handleEndDateChange = (internId, newDate) => {
+    setInterns((prev) =>
+      prev.map((intern) =>
+        intern._id === internId
+          ? { ...intern, editedEndDate: newDate }
           : intern
       )
     );
@@ -312,6 +322,74 @@ export default function InternManagement() {
       );
     } catch (err) {
       setError(err.message || "Unable to update start date.");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  // Save internship expected end date
+  const saveEndDate = async (intern) => {
+    const expectedEndDate = intern.editedEndDate;
+
+    if (!expectedEndDate) {
+      setError("Please select an expected internship end date.");
+      return;
+    }
+
+    const startDate =
+      intern.editedStartDate || formatDateForInput(intern.startDate);
+
+    if (startDate && expectedEndDate <= startDate) {
+      setError("Expected end date must be after internship start date.");
+      return;
+    }
+
+    setSavingId(intern._id);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const token = localStorage.getItem("vimp_token");
+
+      const response = await fetch(
+        `${API_URL}/admin/update-end-date/${intern._id}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ expectedEndDate }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Failed to update expected end date"
+        );
+      }
+
+      setInterns((prev) =>
+        prev.map((item) =>
+          item._id === intern._id
+            ? {
+                ...item,
+                expectedEndDate: data.intern.expectedEndDate,
+                editedEndDate: formatDateForInput(
+                  data.intern.expectedEndDate
+                ),
+              }
+            : item
+        )
+      );
+
+      setSuccessMessage(
+        `Expected internship end date updated for ${intern.fullName || "intern"}.`
+      );
+    } catch (err) {
+      setError(err.message || "Unable to update expected end date.");
     } finally {
       setSavingId(null);
     }
@@ -595,10 +673,16 @@ export default function InternManagement() {
                   ? intern.editedStartDate
                   : formatDateForInput(intern.startDate);
 
+              const currentEndDate =
+                intern.editedEndDate !== undefined
+                  ? intern.editedEndDate
+                  : formatDateForInput(intern.expectedEndDate);
+
               const isActive = intern.accountStatus === "Active";
               const isDeactivated = intern.accountStatus === "Deactivated";
               const isSuspended = intern.accountStatus === "Suspended";
               const isProcessing = actionId === intern._id;
+              const isSaving = savingId === intern._id;
 
               return (
                 <div
@@ -621,52 +705,99 @@ export default function InternManagement() {
                     </div>
                   </div>
 
-                  {/* Start Date */}
-                  <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="w-full sm:max-w-xs">
-                      <label className="mb-2 block text-sm font-medium text-slate-700">
-                        Internship Start Date
-                      </label>
+                  {/* Internship Dates */}
+                  <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-4 lg:grid-cols-2">
+                    {/* Start Date */}
+                    <div className="space-y-3">
+                      <div>
+                        <label className="mb-2 block text-sm font-medium text-slate-700">
+                          Internship Start Date
+                        </label>
 
-                      <input
-                        type="date"
-                        value={currentDate}
-                        max={formatDateForInput(new Date())}
-                        onChange={(e) =>
-                          handleStartDateChange(intern._id, e.target.value)
-                        }
-                        disabled={!isActive}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
-                      />
+                        <input
+                          type="date"
+                          value={currentDate}
+                          max={formatDateForInput(new Date())}
+                          onChange={(e) =>
+                            handleStartDateChange(intern._id, e.target.value)
+                          }
+                          disabled={!isActive || isSaving}
+                          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+                        />
 
-                      <p className="mt-1 text-xs text-slate-400">
-                        {intern.startDate
-                          ? `Saved date: ${formatDateForInput(intern.startDate)}`
-                          : "No start date saved yet."}
-                      </p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {intern.startDate
+                            ? `Saved date: ${formatDateForInput(intern.startDate)}`
+                            : "No start date saved yet."}
+                        </p>
+                      </div>
+
+                      <button
+                        onClick={() => saveStartDate(intern)}
+                        disabled={!currentDate || isSaving || !isActive}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isSaving ? (
+                          <>
+                            <LoaderCircle size={16} className="animate-spin" />
+                            Saving...
+                          </>
+                        ) : (
+                          <>
+                            <Save size={16} />
+                            Save Start Date
+                          </>
+                        )}
+                      </button>
                     </div>
 
-                    <button
-                      onClick={() => saveStartDate(intern)}
-                      disabled={
-                        !currentDate ||
-                        savingId === intern._id ||
-                        !isActive
-                      }
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {savingId === intern._id ? (
-                        <>
-                          <LoaderCircle size={16} className="animate-spin" />
-                          Saving...
-                        </>
-                      ) : (
-                        <>
-                          <Save size={16} />
-                          Save Start Date
-                        </>
-                      )}
-                    </button>
+                    {/* Expected End Date */}
+                    <div className="space-y-3">
+                      <div>
+                        <label className="mb-2 block text-sm font-medium text-slate-700">
+                          Expected Internship End Date
+                        </label>
+
+                        <input
+                          type="date"
+                          value={currentEndDate}
+                          min={
+                            currentDate ||
+                            formatDateForInput(intern.startDate) ||
+                            undefined
+                          }
+                          onChange={(e) =>
+                            handleEndDateChange(intern._id, e.target.value)
+                          }
+                          disabled={!isActive || isSaving}
+                          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+                        />
+
+                        <p className="mt-1 text-xs text-slate-400">
+                          {intern.expectedEndDate
+                            ? `Saved date: ${formatDateForInput(intern.expectedEndDate)}`
+                            : "No expected end date saved yet."}
+                        </p>
+                      </div>
+
+                      <button
+                        onClick={() => saveEndDate(intern)}
+                        disabled={!currentEndDate || isSaving || !isActive}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isSaving ? (
+                          <>
+                            <LoaderCircle size={16} className="animate-spin" />
+                            Saving...
+                          </>
+                        ) : (
+                          <>
+                            <Save size={16} />
+                            Save End Date
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Account Status Actions */}

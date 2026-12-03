@@ -71,7 +71,67 @@ const updateMyProfile = async (req, res) => {
   }
 };
 
+
+const uploadProfileImage = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a profile image",
+      });
+    }
+
+    console.log("Uploaded file:", req.file);
+
+    const imageUrl = req.file.path || req.file.secure_url;
+
+    if (!imageUrl) {
+      return res.status(400).json({
+        success: false,
+        message: "Cloudinary image URL not found",
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      {
+        $set: {
+          profileImage: imageUrl,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    ).select("-password");
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile image uploaded successfully",
+      profile: user,
+    });
+
+  } catch (error) {
+    console.error("Profile Image Upload Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to upload profile image",
+      error: error.message,
+    });
+  }
+};
+
+
 module.exports = {
   getMyProfile,
   updateMyProfile,
+  uploadProfileImage,
 };

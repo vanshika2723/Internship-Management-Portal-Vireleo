@@ -14,6 +14,7 @@ import {
   Video,
   ExternalLink,
   Link as LinkIcon,
+  FileText,
 } from "lucide-react";
 
 const API_URL =
@@ -108,9 +109,9 @@ export default function Tasks() {
 
       setWeeklyProgress(
         progressData.progress ||
-        progressData.weeklyProgress ||
-        progressData.submissions ||
-        []
+          progressData.weeklyProgress ||
+          progressData.submissions ||
+          []
       );
     } catch (err) {
       setError(err.message || "Something went wrong.");
@@ -123,10 +124,37 @@ export default function Tasks() {
     fetchData();
   }, []);
 
+  const formatDateTime = (date) => {
+    if (!date) return "Not specified";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Not specified";
+    }
+
+    return parsedDate.toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  };
+
+  const formatDate = (date) => {
+    if (!date) return "Not specified";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Not specified";
+    }
+
+    return parsedDate.toLocaleDateString("en-IN");
+  };
+
   const getSubmission = (taskId, day) => {
     return submissions.find(
       (item) =>
-        item.weeklyTask?._id === taskId &&
+        (item.weeklyTask?._id || item.weeklyTask) === taskId &&
         item.day === day
     );
   };
@@ -168,7 +196,6 @@ export default function Tasks() {
 
   const openWeeklyForm = (task) => {
     const existing = getWeeklyProgress(task._id);
-
     const values = {};
 
     (task.weeklyRequirements || []).forEach((requirement) => {
@@ -297,6 +324,7 @@ export default function Tasks() {
     }
   };
 
+  // Status colors
   const getStatusStyle = (status) => {
     switch (status) {
       case "Accepted":
@@ -309,11 +337,17 @@ export default function Tasks() {
         return "bg-amber-50 text-amber-700";
 
       case "Pending Review":
+      case "Submitted":
         return "bg-blue-50 text-blue-700";
 
       default:
         return "bg-slate-100 text-slate-600";
     }
+  };
+
+  // Display Submitted as Pending Review
+  const getDisplayStatus = (status) => {
+    return status === "Submitted" ? "Pending Review" : status;
   };
 
   const getRequirementLabel = (requirement) => {
@@ -327,7 +361,6 @@ export default function Tasks() {
   return (
     <div className="min-h-screen bg-slate-50 p-6 md:p-8">
       <div className="mx-auto max-w-6xl">
-
         {/* Header */}
         <div className="mb-8">
           <p className="mb-2 text-sm font-medium text-violet-600">
@@ -339,7 +372,8 @@ export default function Tasks() {
           </h1>
 
           <p className="mt-2 text-slate-500">
-            Complete your daily tasks and submit your weekly progress for Admin review.
+            Complete your daily tasks and submit your weekly progress for
+            Admin review.
           </p>
         </div>
 
@@ -430,6 +464,7 @@ export default function Tasks() {
             {tasks.map((task) => {
               const progress = getWeeklyProgress(task._id);
               const requirements = task.weeklyRequirements || [];
+              const videoSettings = task.videoSettings || {};
 
               return (
                 <div
@@ -441,16 +476,18 @@ export default function Tasks() {
                     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                       <div>
                         <span className="inline-flex rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
-                          {task.weekLabel}
+                          {task.weekLabel || `Week ${task.weekNumber || ""}`}
                         </span>
 
                         <h2 className="mt-3 text-xl font-bold text-slate-900">
                           {task.title}
                         </h2>
 
-                        <p className="mt-2 text-sm leading-6 text-slate-500">
-                          {task.description}
-                        </p>
+                        {task.description && (
+                          <p className="mt-2 text-sm leading-6 text-slate-500">
+                            {task.description}
+                          </p>
+                        )}
                       </div>
 
                       <div className="shrink-0 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
@@ -458,18 +495,30 @@ export default function Tasks() {
                       </div>
                     </div>
 
+                    {/* Weekly Instructions */}
+                    {task.instructions && (
+                      <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50 p-4">
+                        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-violet-800">
+                          <FileText size={17} />
+                          Weekly Instructions
+                        </div>
+
+                        <p className="whitespace-pre-line text-sm leading-6 text-violet-700">
+                          {task.instructions}
+                        </p>
+                      </div>
+                    )}
+
                     {/* Dates */}
                     <div className="mt-5 flex flex-wrap gap-4 text-sm text-slate-500">
                       <div className="flex items-center gap-2">
                         <CalendarDays size={16} />
-                        Start:{" "}
-                        {new Date(task.startDate).toLocaleDateString("en-IN")}
+                        Start: {formatDate(task.startDate)}
                       </div>
 
                       <div className="flex items-center gap-2">
                         <Clock size={16} />
-                        End:{" "}
-                        {new Date(task.endDate).toLocaleDateString("en-IN")}
+                        End: {formatDate(task.endDate)}
                       </div>
                     </div>
                   </div>
@@ -504,7 +553,7 @@ export default function Tasks() {
                                     submission.status
                                   )}`}
                                 >
-                                  {submission.status}
+                                  {getDisplayStatus(submission.status)}
                                 </span>
                               ) : (
                                 <span className="rounded-full bg-slate-200 px-3 py-1 text-xs text-slate-600">
@@ -519,7 +568,7 @@ export default function Tasks() {
                                   <div key={index} className="flex gap-3">
                                     <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-violet-500" />
 
-                                    <div>
+                                    <div className="min-w-0 flex-1">
                                       <p className="text-sm font-medium text-slate-700">
                                         {dailyTask.title}
                                       </p>
@@ -528,6 +577,34 @@ export default function Tasks() {
                                         <p className="mt-1 text-sm text-slate-500">
                                           {dailyTask.description}
                                         </p>
+                                      )}
+
+                                      {dailyTask.expectedOutcome && (
+                                        <p className="mt-2 text-sm text-emerald-700">
+                                          <span className="font-semibold">
+                                            Expected Outcome:
+                                          </span>{" "}
+                                          {dailyTask.expectedOutcome}
+                                        </p>
+                                      )}
+
+                                      {dailyTask.dueAt && (
+                                        <p className="mt-2 flex items-center gap-2 text-xs font-medium text-amber-700">
+                                          <Clock size={14} />
+                                          Deadline: {formatDateTime(dailyTask.dueAt)}
+                                        </p>
+                                      )}
+
+                                      {dailyTask.mandatory !== false && (
+                                        <span className="mt-2 inline-flex rounded-full bg-red-50 px-2 py-1 text-xs font-medium text-red-600">
+                                          Mandatory
+                                        </span>
+                                      )}
+
+                                      {dailyTask.mandatory === false && (
+                                        <span className="mt-2 inline-flex rounded-full bg-slate-200 px-2 py-1 text-xs font-medium text-slate-600">
+                                          Optional
+                                        </span>
                                       )}
                                     </div>
                                   </div>
@@ -602,6 +679,61 @@ export default function Tasks() {
                       )}
                     </div>
 
+                    {/* Friday Video Settings */}
+                    {requirements.some(
+                      (item) => item.requirementType === "fridayVideo"
+                    ) && (
+                      <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-4">
+                        <div className="mb-3 flex items-center gap-2 font-semibold text-blue-800">
+                          <Video size={18} />
+                          Friday Video Guidelines
+                        </div>
+
+                        <div className="grid gap-3 text-sm text-blue-700 sm:grid-cols-3">
+                          <div>
+                            <p className="text-xs text-blue-500">
+                              Expected Duration
+                            </p>
+                            <p className="font-semibold">
+                              {videoSettings.expectedDurationMinutes || 5} minutes
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="text-xs text-blue-500">
+                              Maximum File Size
+                            </p>
+                            <p className="font-semibold">
+                              {videoSettings.maxFileSizeMB || 100} MB
+                            </p>
+                          </div>
+
+                          <div>
+                            <p className="text-xs text-blue-500">
+                              Allowed Formats
+                            </p>
+                            <p className="font-semibold">
+                              {(videoSettings.allowedFileTypes || [
+                                "mp4",
+                                "mov",
+                                "webm",
+                              ])
+                                .map((type) => type.replace(".", "").toUpperCase())
+                                .join(", ")}
+                            </p>
+                          </div>
+                        </div>
+
+                        {videoSettings.allowPrivateLinks && (
+                          <p className="mt-3 text-xs text-blue-700">
+                            Private video links are allowed. Make sure the
+                            reviewer has permission to view your video.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Missing Items */}
                     {progress?.missingItems?.length > 0 && (
                       <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
                         <p className="mb-2 text-sm font-semibold text-amber-800">
@@ -616,6 +748,7 @@ export default function Tasks() {
                       </div>
                     )}
 
+                    {/* Admin Feedback */}
                     {progress?.adminFeedback && (
                       <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-700">
                         <strong>Admin Feedback:</strong>{" "}
@@ -623,26 +756,27 @@ export default function Tasks() {
                       </div>
                     )}
 
+                    {/* Weekly Status */}
                     {progress?.status === "Approved / Counted" ? (
                       <div className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-700">
                         <CheckCircle size={19} />
                         This week has been approved and counted.
                       </div>
                     ) : (
-                     <button
-  type="button"
-  disabled={progress?.status === "Pending Review"}
-  onClick={() => openWeeklyForm(task)}
-  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300"
->
-  <Send size={17} />
-  {progress?.status === "Pending Review"
-    ? "Waiting for Admin Review"
-    : progress
-      ? "Update / Resubmit Weekly Progress"
-      : "Submit Weekly Progress"}
-</button>
-                       
+                      <button
+                        type="button"
+                        disabled={progress?.status === "Pending Review"}
+                        onClick={() => openWeeklyForm(task)}
+                        className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                      >
+                        <Send size={17} />
+
+                        {progress?.status === "Pending Review"
+                          ? "Waiting for Admin Review"
+                          : progress
+                            ? "Update / Resubmit Weekly Progress"
+                            : "Submit Weekly Progress"}
+                      </button>
                     )}
                   </div>
                 </div>
@@ -899,7 +1033,7 @@ export default function Tasks() {
 
                     return (
                       <div key={`${requirement.requirementType}-${index}`}>
-                        <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                        <label className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
                           <Icon size={17} />
                           {getRequirementLabel(requirement)}
 
@@ -933,6 +1067,25 @@ export default function Tasks() {
                         {requirement.description && (
                           <p className="mt-1 text-xs text-slate-500">
                             {requirement.description}
+                          </p>
+                        )}
+
+                        {requirement.dueAt && (
+                          <p className="mt-2 flex items-center gap-2 text-xs font-medium text-amber-700">
+                            <Clock size={14} />
+                            Deadline: {formatDateTime(requirement.dueAt)}
+                          </p>
+                        )}
+
+                        {requirement.maxFileSizeMB && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            Maximum file size: {requirement.maxFileSizeMB} MB
+                          </p>
+                        )}
+
+                        {requirement.allowedFileTypes?.length > 0 && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            Allowed formats: {requirement.allowedFileTypes.join(", ")}
                           </p>
                         )}
                       </div>

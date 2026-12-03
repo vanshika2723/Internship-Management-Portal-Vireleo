@@ -12,6 +12,7 @@ import {
   CalendarDays,
   Pencil,
   X,
+  Download,
   Save,
 } from "lucide-react";
 
@@ -29,18 +30,19 @@ export default function AttendanceManagement() {
   const [editRecord, setEditRecord] = useState(null);
   const [clockIn, setClockIn] = useState("");
   const [clockOut, setClockOut] = useState("");
-  const [editStatus, setEditStatus] = useState("Present");
+  const [editStatus, setEditStatus] = useState("Incomplete");
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [correctionError, setCorrectionError] = useState("");
 
+  const token = localStorage.getItem("vimp_token");
+
+  // Fetch attendance records
   const fetchAttendance = async () => {
     setLoading(true);
     setError("");
 
     try {
-      const token = localStorage.getItem("vimp_token");
-
       const response = await fetch(`${API_URL}/attendance/all`, {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -65,27 +67,45 @@ export default function AttendanceManagement() {
     fetchAttendance();
   }, []);
 
+  // Search and date filter
   const filteredRecords = records.filter((record) => {
     const intern = record.internId || {};
     const query = search.toLowerCase();
 
     const matchesSearch =
-      (intern.name || "").toLowerCase().includes(query) ||
+      (intern.fullName || "").toLowerCase().includes(query) ||
       (intern.email || "").toLowerCase().includes(query);
 
-    const matchesDate = !dateFilter || record.dateKey === dateFilter;
+    const matchesDate =
+      !dateFilter || record.dateKey === dateFilter;
 
     return matchesSearch && matchesDate;
   });
 
+  // Statistics
   const presentCount = records.filter(
     (record) => record.status === "Present"
+  ).length;
+
+  const lateCount = records.filter(
+    (record) => record.status === "Late"
   ).length;
 
   const incompleteCount = records.filter(
     (record) => record.status === "Incomplete"
   ).length;
 
+  const absentCount = records.filter(
+    (record) => record.status === "Absent"
+  ).length;
+
+  const internCount = new Set(
+    records
+      .map((record) => record.internId?._id)
+      .filter(Boolean)
+  ).size;
+
+  // Format time
   const formatTime = (date) => {
     if (!date) return "--";
 
@@ -97,6 +117,7 @@ export default function AttendanceManagement() {
     });
   };
 
+  // Format duration
   const formatDuration = (minutes) => {
     if (minutes === undefined || minutes === null) return "--";
 
@@ -106,7 +127,7 @@ export default function AttendanceManagement() {
     return `${hours}h ${mins}m`;
   };
 
-  // Convert date into datetime-local format
+  // Convert timestamp to local datetime input
   const toLocalDateTime = (date) => {
     if (!date) return "";
 
@@ -117,24 +138,16 @@ export default function AttendanceManagement() {
     return localDate.toISOString().slice(0, 16);
   };
 
+  // Attendance status colors
   const statusStyle = (status) => {
-    if (status === "Present") {
-      return "bg-emerald-50 text-emerald-700";
-    }
+    const styles = {
+      Present: "bg-emerald-100 text-emerald-700",
+      Late: "bg-orange-100 text-orange-700",
+      Incomplete: "bg-blue-100 text-blue-700",
+      Absent: "bg-rose-100 text-rose-700",
+    };
 
-    if (status === "Late") {
-      return "bg-orange-50 text-orange-700";
-    }
-
-    if (status === "Incomplete") {
-      return "bg-amber-50 text-amber-700";
-    }
-
-    if (status === "Absent") {
-      return "bg-red-50 text-red-700";
-    }
-
-    return "bg-slate-100 text-slate-600";
+    return styles[status] || "bg-slate-100 text-slate-600";
   };
 
   // Open correction modal
@@ -147,6 +160,7 @@ export default function AttendanceManagement() {
     setCorrectionError("");
   };
 
+  // Close correction modal
   const closeCorrection = () => {
     if (saving) return;
 
@@ -154,17 +168,41 @@ export default function AttendanceManagement() {
     setCorrectionError("");
   };
 
-  // Save attendance correction
+  // Admin correction submit
   const handleCorrectionSubmit = async (e) => {
     e.preventDefault();
+
+    if (!editRecord) return;
 
     if (!reason.trim()) {
       setCorrectionError("Correction reason is required.");
       return;
     }
 
-    if (clockIn && clockOut && new Date(clockOut) <= new Date(clockIn)) {
-      setCorrectionError("Clock Out must be later than Clock In.");
+    const newClockIn = clockIn
+      ? new Date(clockIn).toISOString()
+      : null;
+
+    const newClockOut = clockOut
+      ? new Date(clockOut).toISOString()
+      : null;
+
+    if (newClockIn && isNaN(new Date(newClockIn).getTime())) {
+      setCorrectionError("Invalid clock-in time.");
+      return;
+    }
+
+    if (newClockOut && isNaN(new Date(newClockOut).getTime())) {
+      setCorrectionError("Invalid clock-out time.");
+      return;
+    }
+
+    if (
+      newClockIn &&
+      newClockOut &&
+      new Date(newClockOut) <= new Date(newClockIn)
+    ) {
+      setCorrectionError("Clock-out must be after clock-in.");
       return;
     }
 
@@ -172,44 +210,106 @@ export default function AttendanceManagement() {
     setCorrectionError("");
 
     try {
-      const token = localStorage.getItem("vimp_token");
-
-      const payload = {
-        clockInAt: clockIn ? new Date(clockIn).toISOString() : null,
-        clockOutAt: clockOut ? new Date(clockOut).toISOString() : null,
-        status: editStatus,
-        reason: reason.trim(),
-      };
-
       const response = await fetch(
         `${API_URL}/attendance/correct/${editRecord._id}`,
         {
           method: "PUT",
           headers: {
-            "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            clockInAt: newClockIn,
+            clockOutAt: newClockOut,
+            status: editStatus,
+            reason: reason.trim(),
+          }),
         }
       );
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Failed to correct attendance.");
+        throw new Error(
+          data.message || "Failed to correct attendance."
+        );
       }
 
       setEditRecord(null);
+      setCorrectionError("");
+      setReason("");
+
       await fetchAttendance();
     } catch (err) {
       setCorrectionError(
-        err.message || "Something went wrong while correcting attendance."
+        err.message || "Attendance correction failed."
       );
     } finally {
       setSaving(false);
     }
   };
+// Export Attendance Records CSV
+const exportAttendanceCSV = () => {
+  if (!filteredRecords.length) {
+    alert("No attendance records available to export.");
+    return;
+  }
 
+  const headers = [
+    "Intern Name",
+    "Email",
+    "Date",
+    "Clock In",
+    "Clock Out",
+    "Working Hours",
+    "Duration Minutes",
+    "Status",
+  ];
+
+  const rows = filteredRecords.map((record) => [
+    record.internId?.fullName || "Unknown Intern",
+    record.internId?.email || "No email",
+    record.dateKey || "",
+    record.clockInAt
+      ? new Date(record.clockInAt).toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+        })
+      : "",
+    record.clockOutAt
+      ? new Date(record.clockOutAt).toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+        })
+      : "",
+    formatDuration(record.durationMinutes || 0),
+    record.durationMinutes || 0,
+    record.status || "Incomplete",
+  ]);
+
+  const csvContent = [headers, ...rows]
+    .map((row) =>
+      row
+        .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+        .join(",")
+    )
+    .join("\n");
+
+  const blob = new Blob(["\uFEFF" + csvContent], {
+    type: "text/csv;charset=utf-8;",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "Vireleo_All_Intern_Attendance.csv";
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  URL.revokeObjectURL(url);
+};
+  // Stats cards
   const stats = [
     {
       label: "Total Records",
@@ -224,64 +324,90 @@ export default function AttendanceManagement() {
       color: "bg-emerald-50 text-emerald-600",
     },
     {
-      label: "Incomplete Sessions",
-      value: incompleteCount,
+      label: "Late",
+      value: lateCount,
       icon: Clock,
-      color: "bg-amber-50 text-amber-600",
+      color: "bg-orange-50 text-orange-600",
+    },
+    {
+      label: "Incomplete",
+      value: incompleteCount,
+      icon: AlertCircle,
+      color: "bg-blue-50 text-blue-600",
+    },
+    {
+      label: "Absent",
+      value: absentCount,
+      icon: AlertCircle,
+      color: "bg-rose-50 text-rose-600",
     },
     {
       label: "Interns Recorded",
-      value: new Set(
-        records.map((record) => record.internId?._id).filter(Boolean)
-      ).size,
+      value: internCount,
       icon: Users,
-      color: "bg-blue-50 text-blue-600",
+      color: "bg-indigo-50 text-indigo-600",
     },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">
             Attendance Management
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Monitor intern attendance, working hours and clock sessions.
+            Monitor intern attendance and working hours.
           </p>
         </div>
 
-        <button
-          onClick={fetchAttendance}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
-        >
-          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          Refresh
-        </button>
+       <div className="flex flex-wrap items-center gap-2">
+  <button
+    onClick={exportAttendanceCSV}
+    disabled={filteredRecords.length === 0 || loading}
+    className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+  >
+    <Download size={16} />
+    Export CSV
+  </button>
+
+  <button
+    onClick={fetchAttendance}
+    disabled={loading}
+    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+  >
+    <RefreshCw
+      size={16}
+      className={loading ? "animate-spin" : ""}
+    />
+    Refresh
+  </button>
+</div>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Statistics */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {stats.map((stat) => {
           const Icon = stat.icon;
 
           return (
             <div
               key={stat.label}
-              className="rounded-2xl border border-slate-200 bg-white p-5"
+              className="rounded-xl border border-slate-200 bg-white p-4"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm text-slate-500">{stat.label}</p>
-                  <h2 className="mt-2 text-3xl font-bold text-slate-800">
+                  <p className="text-xs text-slate-500">
+                    {stat.label}
+                  </p>
+                  <h2 className="mt-2 text-2xl font-bold text-slate-800">
                     {stat.value}
                   </h2>
                 </div>
 
-                <div className={`rounded-xl p-3 ${stat.color}`}>
-                  <Icon size={22} />
+                <div className={`rounded-lg p-2.5 ${stat.color}`}>
+                  <Icon size={19} />
                 </div>
               </div>
             </div>
@@ -290,7 +416,7 @@ export default function AttendanceManagement() {
       </div>
 
       {/* Filters */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+      <div className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="relative">
             <Search
@@ -303,7 +429,7 @@ export default function AttendanceManagement() {
               placeholder="Search intern name or email..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+              className="w-full rounded-lg border border-slate-200 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
             />
           </div>
 
@@ -317,7 +443,7 @@ export default function AttendanceManagement() {
               type="date"
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm text-slate-600 outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+              className="w-full rounded-lg border border-slate-200 py-2.5 pl-10 pr-4 text-sm text-slate-600 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
             />
           </div>
         </div>
@@ -332,18 +458,23 @@ export default function AttendanceManagement() {
         )}
       </div>
 
-      {/* Attendance Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      {/* Attendance Records */}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="font-semibold text-slate-800">Attendance Records</h2>
+          <h2 className="font-semibold text-slate-800">
+            Attendance Records
+          </h2>
           <p className="mt-1 text-sm text-slate-500">
             {filteredRecords.length} record(s) found
           </p>
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-16">
-            <LoaderCircle className="animate-spin text-violet-500" size={28} />
+          <div className="flex justify-center py-14">
+            <LoaderCircle
+              className="animate-spin text-violet-500"
+              size={28}
+            />
           </div>
         ) : error ? (
           <div className="flex flex-col items-center gap-3 px-5 py-12 text-center">
@@ -358,8 +489,11 @@ export default function AttendanceManagement() {
             </button>
           </div>
         ) : filteredRecords.length === 0 ? (
-          <div className="py-16 text-center">
-            <ClipboardList className="mx-auto text-slate-300" size={36} />
+          <div className="py-14 text-center">
+            <ClipboardList
+              className="mx-auto text-slate-300"
+              size={36}
+            />
             <p className="mt-3 font-medium text-slate-600">
               No attendance records found
             </p>
@@ -369,18 +503,18 @@ export default function AttendanceManagement() {
           </div>
         ) : (
           <>
-            {/* Desktop table */}
+            {/* Desktop Table */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left">
                 <thead className="bg-slate-50">
                   <tr className="text-xs uppercase tracking-wide text-slate-500">
-                    <th className="px-5 py-3 font-semibold">Intern</th>
-                    <th className="px-5 py-3 font-semibold">Date</th>
-                    <th className="px-5 py-3 font-semibold">Clock In</th>
-                    <th className="px-5 py-3 font-semibold">Clock Out</th>
-                    <th className="px-5 py-3 font-semibold">Duration</th>
-                    <th className="px-5 py-3 font-semibold">Status</th>
-                    <th className="px-5 py-3 font-semibold">Action</th>
+                    <th className="px-4 py-3 font-semibold">Intern</th>
+                    <th className="px-4 py-3 font-semibold">Date</th>
+                    <th className="px-4 py-3 font-semibold">Clock In</th>
+                    <th className="px-4 py-3 font-semibold">Clock Out</th>
+                    <th className="px-4 py-3 font-semibold">Duration</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold">Action</th>
                   </tr>
                 </thead>
 
@@ -393,45 +527,45 @@ export default function AttendanceManagement() {
                         key={record._id}
                         className="transition hover:bg-slate-50"
                       >
-                        <td className="px-5 py-4">
+                        <td className="px-4 py-3">
                           <div className="font-medium text-slate-800">
-                            {intern.name || "Unknown Intern"}
+                            {intern.fullName || "Unknown Intern"}
                           </div>
                           <div className="mt-1 text-xs text-slate-500">
                             {intern.email || "No email"}
                           </div>
                         </td>
 
-                        <td className="px-5 py-4 text-sm text-slate-600">
+                        <td className="px-4 py-3 text-sm text-slate-600">
                           {record.dateKey || "--"}
                         </td>
 
-                        <td className="px-5 py-4 text-sm text-slate-600">
+                        <td className="px-4 py-3 text-sm text-slate-600">
                           {formatTime(record.clockInAt)}
                         </td>
 
-                        <td className="px-5 py-4 text-sm text-slate-600">
+                        <td className="px-4 py-3 text-sm text-slate-600">
                           {formatTime(record.clockOutAt)}
                         </td>
 
-                        <td className="px-5 py-4 text-sm text-slate-600">
+                        <td className="px-4 py-3 text-sm text-slate-600">
                           {formatDuration(record.durationMinutes)}
                         </td>
 
-                        <td className="px-5 py-4">
+                        <td className="px-4 py-3">
                           <span
-                            className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle(
+                            className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusStyle(
                               record.status
                             )}`}
                           >
-                            {record.status || "Unknown"}
+                            {record.status || "Incomplete"}
                           </span>
                         </td>
 
-                        <td className="px-5 py-4">
+                        <td className="px-4 py-3">
                           <button
                             onClick={() => openCorrection(record)}
-                            className="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-medium text-violet-700 transition hover:bg-violet-100"
+                            className="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-medium text-violet-700 hover:bg-violet-100"
                           >
                             <Pencil size={14} />
                             Correct
@@ -444,8 +578,8 @@ export default function AttendanceManagement() {
               </table>
             </div>
 
-            {/* Mobile cards */}
-            <div className="space-y-3 p-4 md:hidden">
+            {/* Mobile Cards */}
+            <div className="space-y-3 p-3 md:hidden">
               {filteredRecords.map((record) => {
                 const intern = record.internId || {};
 
@@ -457,7 +591,7 @@ export default function AttendanceManagement() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h3 className="font-semibold text-slate-800">
-                          {intern.name || "Unknown Intern"}
+                          {intern.fullName || "Unknown Intern"}
                         </h3>
                         <p className="mt-1 text-xs text-slate-500">
                           {intern.email || "No email"}
@@ -465,11 +599,11 @@ export default function AttendanceManagement() {
                       </div>
 
                       <span
-                        className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle(
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${statusStyle(
                           record.status
                         )}`}
                       >
-                        {record.status || "Unknown"}
+                        {record.status || "Incomplete"}
                       </span>
                     </div>
 
@@ -518,18 +652,17 @@ export default function AttendanceManagement() {
         )}
       </div>
 
-      {/* Correction Modal */}
+      {/* Admin Correction Modal */}
       {editRecord && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-800">
                   Correct Attendance
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  {editRecord.internId?.name || "Intern"} ·{" "}
+                  {editRecord.internId?.fullName || "Intern"} ·{" "}
                   {editRecord.dateKey}
                 </p>
               </div>
@@ -543,8 +676,10 @@ export default function AttendanceManagement() {
               </button>
             </div>
 
-            {/* Modal Form */}
-            <form onSubmit={handleCorrectionSubmit} className="space-y-5 p-6">
+            <form
+              onSubmit={handleCorrectionSubmit}
+              className="space-y-4 p-5"
+            >
               <div>
                 <label className="mb-2 block text-sm font-medium text-slate-700">
                   Clock In
@@ -553,7 +688,7 @@ export default function AttendanceManagement() {
                   type="datetime-local"
                   value={clockIn}
                   onChange={(e) => setClockIn(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                  className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
                 />
               </div>
 
@@ -565,7 +700,7 @@ export default function AttendanceManagement() {
                   type="datetime-local"
                   value={clockOut}
                   onChange={(e) => setClockOut(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                  className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
                 />
               </div>
 
@@ -576,7 +711,7 @@ export default function AttendanceManagement() {
                 <select
                   value={editStatus}
                   onChange={(e) => setEditStatus(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                  className="w-full rounded-lg border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
                 >
                   <option value="Present">Present</option>
                   <option value="Late">Late</option>
@@ -595,23 +730,23 @@ export default function AttendanceManagement() {
                   rows={3}
                   required
                   placeholder="Explain why this attendance record is being corrected..."
-                  className="w-full resize-none rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                  className="w-full resize-none rounded-lg border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
                 />
               </div>
 
               {correctionError && (
-                <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-600">
+                <div className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-600">
                   <AlertCircle size={17} className="mt-0.5 shrink-0" />
                   <p>{correctionError}</p>
                 </div>
               )}
 
-              <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+              <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={closeCorrection}
                   disabled={saving}
-                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -619,7 +754,7 @@ export default function AttendanceManagement() {
                 <button
                   type="submit"
                   disabled={saving || !reason.trim()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {saving ? (
                     <LoaderCircle size={16} className="animate-spin" />

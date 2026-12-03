@@ -1,4 +1,5 @@
 
+const Notification = require("../models/Notification");
 const WeeklyTask = require("../models/WeeklyTask");
 const User = require("../models/User");
 
@@ -7,79 +8,194 @@ const createWeeklyTask = async (req, res) => {
   try {
     const {
       title,
+      weekNumber,
       weekLabel,
       description,
+      instructions,
       startDate,
       endDate,
-      assignedTo,
-      dailyTasks,
-      weeklyRequirements,
+      assignmentType = "Selected",
+      targetDepartments = [],
+      targetBatches = [],
+      assignedTo = [],
+      dailyTasks = [],
+      weeklyRequirements = [],
+      evaluationCriteria = [],
+      completionCriteria,
+      reviewerNotes,
+      videoSettings,
+      announcementText,
+      reminders = [],
+      gracePeriodHours = 0,
     } = req.body;
 
-    if (
-      !title ||
-      !weekLabel ||
-      !description ||
-      !startDate ||
-      !endDate
-    ) {
+    // Required field validation
+    if (!title || !weekLabel || !description || !startDate || !endDate) {
       return res.status(400).json({
         message: "Please fill all required fields.",
       });
     }
 
-    if (new Date(endDate) < new Date(startDate)) {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    if (
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      end < start
+    ) {
       return res.status(400).json({
-        message: "End date cannot be before start date.",
+        message: "Please provide valid weekly dates.",
       });
     }
 
-    // Validate array inputs
-    if (
-      (assignedTo && !Array.isArray(assignedTo)) ||
-      (dailyTasks && !Array.isArray(dailyTasks)) ||
-      (weeklyRequirements && !Array.isArray(weeklyRequirements))
-    ) {
+    // Assignment validation
+    if (!["Selected", "Department", "Batch", "All"].includes(assignmentType)) {
+      return res.status(400).json({
+        message: "Invalid assignment type.",
+      });
+    }
+
+    const arrayFields = [
+      assignedTo,
+      targetDepartments,
+      targetBatches,
+      dailyTasks,
+      weeklyRequirements,
+      evaluationCriteria,
+      reminders,
+    ];
+
+    if (!arrayFields.every(Array.isArray)) {
       return res.status(400).json({
         message: "Invalid weekly task data.",
       });
     }
 
-    // Validate assigned interns
-    if (assignedTo && assignedTo.length > 0) {
-      const interns = await User.find({
-        _id: { $in: assignedTo },
-        role: "Intern",
-      });
+    // Validate Monday-Friday tasks
+    const weekdays = [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+    ];
 
-      if (interns.length !== assignedTo.length) {
-        return res.status(400).json({
-          message: "One or more assigned users are invalid.",
-        });
-      }
+    const taskDays = dailyTasks.map((task) => task.day);
+
+    if (
+      taskDays.length !== 5 ||
+      !weekdays.every((day) => taskDays.includes(day)) ||
+      new Set(taskDays).size !== 5
+    ) {
+      return res.status(400).json({
+        message: "Please add exactly one task for each weekday, Monday to Friday.",
+      });
     }
 
-    // Create weekly task with mandatory checklist
+    if (dailyTasks.some((task) => !task.title || !task.title.trim())) {
+      return res.status(400).json({
+        message: "Every daily task must have a title.",
+      });
+    }
+
+    // Find active interns
+    const internQuery = {
+      role: "Intern",
+      accountStatus: "Active",
+    };
+
+    if (assignmentType === "Selected") {
+      if (assignedTo.length === 0) {
+        return res.status(400).json({
+          message: "Please select at least one intern.",
+        });
+      }
+
+      internQuery._id = { $in: assignedTo };
+    }
+
+    if (assignmentType === "Department") {
+      if (targetDepartments.length === 0) {
+        return res.status(400).json({
+          message: "Please select at least one department.",
+        });
+      }
+
+      internQuery.department = { $in: targetDepartments };
+    }
+
+    if (assignmentType === "Batch") {
+      if (targetBatches.length === 0) {
+        return res.status(400).json({
+          message: "Please select at least one batch.",
+        });
+      }
+
+      internQuery.batch = { $in: targetBatches };
+    }
+
+    const interns = await User.find(internQuery).select("_id");
+
+    if (interns.length === 0) {
+      return res.status(400).json({
+        message: "No active interns found for this assignment.",
+      });
+    }
+
+    const internIds = interns.map((intern) => intern._id);
+
+    // Create weekly task
     const weeklyTask = await WeeklyTask.create({
       title,
+      weekNumber,
       weekLabel,
       description,
-      startDate,
-      endDate,
-      assignedTo: assignedTo || [],
-      dailyTasks: dailyTasks || [],
-      weeklyRequirements: weeklyRequirements || [],
+      instructions,
+      startDate: start,
+      endDate: end,
+      assignmentType,
+      targetDepartments,
+      targetBatches,
+      assignedTo: internIds,
+      dailyTasks,
+      weeklyRequirements,
+      evaluationCriteria,
+      completionCriteria,
+      reviewerNotes,
+      videoSettings,
+      announcementText,
+      reminders,
+      gracePeriodHours,
       createdBy: req.user.id || req.user._id,
     });
 
-    res.status(201).json({
+    // Notify assigned interns
+    try {
+      await Notification.insertMany(
+        interns.map((intern) => ({
+          user: intern._id,
+          title: "New Weekly Task Assigned",
+          message:
+            announcementText ||
+            `You have been assigned "${title}" (${weekLabel}). Please check your dashboard.`,
+          type: "Task",
+          link: "/dashboard",
+        }))
+      );
+    } catch (notificationError) {
+      console.error("Weekly Task Notification Error:", notificationError);
+    }
+
+    return res.status(201).json({
       message: "Weekly task created successfully!",
       task: weeklyTask,
+      assignedInterns: interns.length,
     });
   } catch (error) {
     console.error("Create Weekly Task Error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Server error while creating weekly task.",
       error: error.message,
     });
@@ -90,17 +206,15 @@ const createWeeklyTask = async (req, res) => {
 const getAllWeeklyTasks = async (req, res) => {
   try {
     const tasks = await WeeklyTask.find()
-      .populate("assignedTo", "name fullName email")
-      .populate("createdBy", "name fullName email")
+      .populate("assignedTo", "fullName email department batch")
+      .populate("createdBy", "fullName email")
       .sort({ createdAt: -1 });
 
-    res.status(200).json({
-      tasks,
-    });
+    return res.status(200).json({ tasks });
   } catch (error) {
     console.error("Get All Weekly Tasks Error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Server error while fetching weekly tasks.",
     });
   }
@@ -118,13 +232,11 @@ const getMyWeeklyTasks = async (req, res) => {
       .sort({ startDate: -1 })
       .lean();
 
-    res.status(200).json({
-      tasks,
-    });
+    return res.status(200).json({ tasks });
   } catch (error) {
     console.error("Get My Weekly Tasks Error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Server error while fetching your weekly tasks.",
     });
   }

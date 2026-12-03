@@ -1,13 +1,42 @@
+
 const Attendance = require("../models/Attendance");
 
+// Daily reporting time: 10:00 AM IST
+const REPORTING_HOUR = 10;
+const REPORTING_MINUTE = 0;
+
 // Get current date in India (YYYY-MM-DD)
-const getIndiaDateKey = () => {
+const getIndiaDateKey = (date = new Date()) => {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date());
+  }).format(date);
+};
+
+// Get time in India as minutes from midnight
+const getIndiaMinutes = (date) => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const hour = Number(parts.find((p) => p.type === "hour").value);
+  const minute = Number(parts.find((p) => p.type === "minute").value);
+
+  return hour * 60 + minute;
+};
+
+// Check whether clock-in is late
+const isLateClockIn = (clockInAt) => {
+  const clockInMinutes = getIndiaMinutes(clockInAt);
+  const reportingMinutes =
+    REPORTING_HOUR * 60 + REPORTING_MINUTE;
+
+  return clockInMinutes > reportingMinutes;
 };
 
 // Clock In
@@ -15,8 +44,12 @@ const clockIn = async (req, res) => {
   try {
     const internId = req.user._id;
     const dateKey = getIndiaDateKey();
+    const clockInAt = new Date();
 
-    const existing = await Attendance.findOne({ internId, dateKey });
+    const existing = await Attendance.findOne({
+      internId,
+      dateKey,
+    });
 
     if (existing) {
       return res.status(400).json({
@@ -27,7 +60,7 @@ const clockIn = async (req, res) => {
     const attendance = await Attendance.create({
       internId,
       dateKey,
-      clockInAt: new Date(),
+      clockInAt,
       status: "Incomplete",
     });
 
@@ -85,7 +118,11 @@ const clockOut = async (req, res) => {
 
     attendance.clockOutAt = clockOutAt;
     attendance.durationMinutes = durationMinutes;
-    attendance.status = "Present";
+
+    // Automatically calculate Present or Late
+    attendance.status = isLateClockIn(attendance.clockInAt)
+      ? "Late"
+      : "Present";
 
     await attendance.save();
 
@@ -124,7 +161,7 @@ const getMyAttendance = async (req, res) => {
 const getAllAttendance = async (req, res) => {
   try {
     const records = await Attendance.find()
-      .populate("internId", "name email")
+      .populate("internId", "fullName email")
       .sort({ dateKey: -1 });
 
     res.json({
@@ -148,14 +185,12 @@ const correctAttendance = async (req, res) => {
     const { id } = req.params;
     const { clockInAt, clockOutAt, status, reason } = req.body;
 
-    // Validate correction reason
     if (!reason || !reason.trim()) {
       return res.status(400).json({
         message: "Correction reason is required.",
       });
     }
 
-    // Validate status
     const allowedStatuses = [
       "Present",
       "Late",
@@ -169,7 +204,6 @@ const correctAttendance = async (req, res) => {
       });
     }
 
-    // Find attendance record
     const attendance = await Attendance.findById(id);
 
     if (!attendance) {
@@ -186,21 +220,18 @@ const correctAttendance = async (req, res) => {
       durationMinutes: attendance.durationMinutes,
     };
 
-    // Apply new values
+    // Apply corrected clock-in time
     if (clockInAt !== undefined) {
       attendance.clockInAt = clockInAt
         ? new Date(clockInAt)
         : null;
     }
 
+    // Apply corrected clock-out time
     if (clockOutAt !== undefined) {
       attendance.clockOutAt = clockOutAt
         ? new Date(clockOutAt)
         : null;
-    }
-
-    if (status !== undefined) {
-      attendance.status = status;
     }
 
     // Validate dates
@@ -233,7 +264,7 @@ const correctAttendance = async (req, res) => {
       });
     }
 
-    // Recalculate duration
+    // Recalculate working duration
     if (attendance.clockInAt && attendance.clockOutAt) {
       attendance.durationMinutes = Math.max(
         0,
@@ -244,6 +275,20 @@ const correctAttendance = async (req, res) => {
       );
     } else {
       attendance.durationMinutes = 0;
+    }
+
+    // Apply manual status or calculate automatically
+    if (status !== undefined) {
+      attendance.status = status;
+    } else if (
+      attendance.clockInAt &&
+      attendance.clockOutAt
+    ) {
+      attendance.status = isLateClockIn(attendance.clockInAt)
+        ? "Late"
+        : "Present";
+    } else {
+      attendance.status = "Incomplete";
     }
 
     // Store new values

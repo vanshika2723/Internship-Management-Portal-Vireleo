@@ -2,7 +2,10 @@
 const express = require("express");
 const router = express.Router();
 
-const { protect } = require("../middleware/authMiddleware");
+const {
+  protect,
+  authorizeRoles,
+} = require("../middleware/authMiddleware");
 
 const {
   submitWeeklyProgress,
@@ -15,11 +18,29 @@ const {
 router.use(protect);
 
 // Intern routes
-router.post("/submit", submitWeeklyProgress);
-router.get("/my", getMyWeeklyProgress);
+router.post(
+  "/submit",
+  authorizeRoles("Intern"),
+  submitWeeklyProgress
+);
+
+router.get(
+  "/my",
+  authorizeRoles("Intern"),
+  getMyWeeklyProgress
+);
 
 // Admin routes
-router.get("/all", getAllWeeklyProgress);
-router.patch("/review/:id", reviewWeeklyProgress);
+router.get(
+  "/all",
+  authorizeRoles("Admin"),
+  getAllWeeklyProgress
+);
+
+router.patch(
+  "/review/:id",
+  authorizeRoles("Admin"),
+  reviewWeeklyProgress
+);
 
 module.exports = router;

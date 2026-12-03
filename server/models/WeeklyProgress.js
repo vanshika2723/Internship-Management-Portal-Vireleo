@@ -42,6 +42,61 @@ const weeklyProgressSchema = new mongoose.Schema(
         },
       },
     ],
+    // Previous weekly submission history
+submissionHistory: [
+  {
+    submittedRequirements: [
+      {
+        requirementType: {
+          type: String,
+          enum: [
+            "githubUrl",
+            "liveProjectUrl",
+            "fridayVideo",
+            "linkedinPost",
+            "custom",
+          ],
+        },
+        value: {
+          type: String,
+          trim: true,
+          default: "",
+        },
+        submittedAt: {
+          type: Date,
+        },
+      },
+    ],
+
+    status: {
+      type: String,
+      default: "",
+    },
+
+    missingItems: [String],
+
+    adminFeedback: {
+      type: String,
+      default: "",
+    },
+
+    reviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    reviewedAt: {
+      type: Date,
+      default: null,
+    },
+
+    submittedAt: {
+      type: Date,
+      default: null,
+    },
+  },
+],
 
     // Current weekly progress status
     status: {

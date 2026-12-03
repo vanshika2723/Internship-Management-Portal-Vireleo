@@ -24,7 +24,6 @@ const userSchema = new mongoose.Schema(
       minlength: 6,
     },
 
-    // Forgot Password Fields
     resetPasswordToken: {
       type: String,
       default: null,
@@ -77,6 +76,11 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
+    expectedEndDate: {
+      type: Date,
+      default: null,
+    },
+
     internshipDuration: {
       type: String,
       default: "",
@@ -86,6 +90,11 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: 0,
+    },
+
+    profileImage: {
+      type: String,
+      default: "",
     },
 
     githubProfile: {
@@ -103,7 +112,11 @@ const userSchema = new mongoose.Schema(
       enum: ["Ongoing", "Completed", "Extended", "Withdrawn", "Terminated"],
       default: "Ongoing",
     },
-
+trialStatus: {
+  type: String,
+  enum: ["Not Started", "In Progress", "Passed", "Failed"],
+  default: "Not Started",
+},
     completionDate: {
       type: Date,
       default: null,

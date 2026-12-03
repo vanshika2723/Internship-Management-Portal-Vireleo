@@ -382,6 +382,76 @@ export default function WeeklyProgressReviews() {
                           </p>
                         </div>
                       )}
+
+                      {/* Previous Submission History */}
+{item.submissionHistory?.length > 0 && (
+  <div className="mt-5">
+    <h4 className="mb-3 font-semibold text-slate-800">
+      Previous Submission History
+    </h4>
+
+    <div className="space-y-3">
+      {item.submissionHistory
+        .slice()
+        .reverse()
+        .map((history, index) => (
+          <div
+            key={index}
+            className="rounded-xl border border-slate-200 bg-white p-4"
+          >
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-slate-700">
+                Previous Submission {item.submissionHistory.length - index}
+              </span>
+
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+                {history.status || "Submitted"}
+              </span>
+            </div>
+
+            <p className="mb-3 text-xs text-slate-500">
+              Submitted:{" "}
+              {history.submittedAt
+                ? new Date(history.submittedAt).toLocaleString("en-IN")
+                : "N/A"}
+            </p>
+
+            <div className="space-y-2">
+              {(history.submittedRequirements || []).map(
+                (requirement, reqIndex) => (
+                  <div key={reqIndex}>
+                    <p className="text-xs font-semibold text-slate-500">
+                      {requirement.requirementType}
+                    </p>
+
+                    <a
+                      href={requirement.value}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="break-all text-sm text-violet-600 hover:underline"
+                    >
+                      {requirement.value}
+                    </a>
+                  </div>
+                )
+              )}
+            </div>
+
+            {history.adminFeedback && (
+              <div className="mt-3 rounded-lg bg-amber-50 p-3">
+                <p className="text-xs font-semibold text-amber-700">
+                  Admin Feedback
+                </p>
+                <p className="mt-1 text-sm text-slate-700">
+                  {history.adminFeedback}
+                </p>
+              </div>
+            )}
+          </div>
+        ))}
+    </div>
+  </div>
+)}
                     </div>
                   </div>
 

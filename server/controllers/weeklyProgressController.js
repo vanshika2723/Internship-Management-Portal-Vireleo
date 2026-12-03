@@ -431,7 +431,21 @@ const submitWeeklyProgress = async (req, res) => {
         submittedAt: new Date(),
       })
     );
-
+// Preserve previous submission before updating it
+const historyEntry =
+  progressRecord.submittedAt ||
+  progressRecord.submittedRequirements?.length
+    ? {
+        submittedRequirements:
+          progressRecord.submittedRequirements,
+        status: progressRecord.status,
+        missingItems: progressRecord.missingItems,
+        adminFeedback: progressRecord.adminFeedback,
+        reviewedBy: progressRecord.reviewedBy,
+        reviewedAt: progressRecord.reviewedAt,
+        submittedAt: progressRecord.submittedAt,
+      }
+    : null;
     // Atomic update prevents overwriting Admin approval.
     const updatedProgress = await WeeklyProgress.findOneAndUpdate(
       {
@@ -453,6 +467,9 @@ const submitWeeklyProgress = async (req, res) => {
           isCounted: false,
           countedAt: null,
         },
+        ...(historyEntry
+  ? { $push: { submissionHistory: historyEntry } }
+  : {}),
       },
       {
         new: true,
@@ -494,9 +511,9 @@ const getMyWeeklyProgress = async (req, res) => {
       intern: internId,
     })
       .populate(
-        "weeklyTask",
-        "title weekLabel startDate endDate dailyTasks weeklyRequirements"
-      )
+  "weeklyTask",
+  "title weekNumber weekLabel description instructions startDate endDate dailyTasks weeklyRequirements videoSettings completionCriteria"
+)
       .populate("reviewedBy", "fullName email")
       .sort({ createdAt: -1 });
 
