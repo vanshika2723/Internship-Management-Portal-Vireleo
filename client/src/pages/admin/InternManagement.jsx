@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   Users,
   Search,
-  UserRound,
   Mail,
   CalendarDays,
   RefreshCw,
@@ -14,6 +13,9 @@ import {
   UserCheck,
   UserX,
   Clock3,
+  Power,
+  ShieldAlert,
+  ShieldCheck,
 } from "lucide-react";
 
 const API_URL =
@@ -43,11 +45,10 @@ export default function InternManagement() {
     return `${year}-${month}-${day}`;
   };
 
-  // Fetch Active and Pending Interns
+  // Fetch all intern accounts and pending registrations
   const fetchInterns = async () => {
     setLoading(true);
     setError("");
-    setSuccessMessage("");
 
     try {
       const token = localStorage.getItem("vimp_token");
@@ -65,9 +66,7 @@ export default function InternManagement() {
       const pendingData = await pendingResponse.json();
 
       if (!activeResponse.ok) {
-        throw new Error(
-          activeData.message || "Failed to fetch active interns"
-        );
+        throw new Error(activeData.message || "Failed to fetch interns");
       }
 
       if (!pendingResponse.ok) {
@@ -89,7 +88,7 @@ export default function InternManagement() {
     fetchInterns();
   }, []);
 
-  // Approve or Reject Registration
+  // Approve or reject registration
   const handleRegistrationAction = async (internId, action) => {
     const isApprove = action === "approve";
 
@@ -121,9 +120,7 @@ export default function InternManagement() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.message || `Failed to ${action} intern`
-        );
+        throw new Error(data.message || `Failed to ${action} intern`);
       }
 
       setSuccessMessage(
@@ -140,6 +137,120 @@ export default function InternManagement() {
     }
   };
 
+  // Activate or deactivate intern account
+  const handleAccountStatus = async (intern) => {
+    let action;
+
+    if (intern.accountStatus === "Active") {
+      action = "deactivate";
+    } else if (intern.accountStatus === "Deactivated") {
+      action = "activate";
+    } else {
+      setError("This account cannot be activated or deactivated using this action.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      action === "deactivate"
+        ? `Are you sure you want to deactivate ${intern.fullName}'s account?`
+        : `Are you sure you want to activate ${intern.fullName}'s account?`
+    );
+
+    if (!confirmed) return;
+
+    setActionId(intern._id);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const token = localStorage.getItem("vimp_token");
+
+      const response = await fetch(
+        `${API_URL}/admin/${action}-intern/${intern._id}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || `Failed to ${action} account`);
+      }
+
+      setSuccessMessage(
+        `${intern.fullName}'s account ${
+          action === "activate" ? "activated" : "deactivated"
+        } successfully.`
+      );
+
+      await fetchInterns();
+    } catch (err) {
+      setError(err.message || `Unable to ${action} account.`);
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  // Suspend or unsuspend intern account
+  const handleSuspension = async (intern) => {
+    const isSuspended = intern.accountStatus === "Suspended";
+
+    if (!isSuspended && intern.accountStatus !== "Active") {
+      setError("Only active interns can be suspended.");
+      return;
+    }
+
+    const action = isSuspended ? "unsuspend" : "suspend";
+
+    const confirmed = window.confirm(
+      isSuspended
+        ? `Are you sure you want to unsuspend ${intern.fullName}'s account?`
+        : `Are you sure you want to suspend ${intern.fullName}'s account?`
+    );
+
+    if (!confirmed) return;
+
+    setActionId(intern._id);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const token = localStorage.getItem("vimp_token");
+
+      const response = await fetch(
+        `${API_URL}/admin/${action}-intern/${intern._id}`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || `Failed to ${action} intern`);
+      }
+
+      setSuccessMessage(
+        `${intern.fullName}'s account ${
+          isSuspended ? "unsuspended" : "suspended"
+        } successfully.`
+      );
+
+      await fetchInterns();
+    } catch (err) {
+      setError(err.message || `Unable to ${action} intern.`);
+    } finally {
+      setActionId(null);
+    }
+  };
+
   const handleStartDateChange = (internId, newDate) => {
     setInterns((prev) =>
       prev.map((intern) =>
@@ -150,6 +261,7 @@ export default function InternManagement() {
     );
   };
 
+  // Save internship start date
   const saveStartDate = async (intern) => {
     const startDate = intern.editedStartDate;
 
@@ -217,6 +329,18 @@ export default function InternManagement() {
   const filteredInterns = interns.filter(matchesSearch);
   const filteredPendingInterns = pendingInterns.filter(matchesSearch);
 
+  const activeCount = interns.filter(
+    (intern) => intern.accountStatus === "Active"
+  ).length;
+
+  const deactivatedCount = interns.filter(
+    (intern) => intern.accountStatus === "Deactivated"
+  ).length;
+
+  const suspendedCount = interns.filter(
+    (intern) => intern.accountStatus === "Suspended"
+  ).length;
+
   const getInitials = (name = "") =>
     name
       .split(" ")
@@ -225,7 +349,6 @@ export default function InternManagement() {
       .slice(0, 2)
       .toUpperCase();
 
-  // Reusable intern information
   const InternInfo = ({ intern }) => (
     <div className="flex items-center gap-4">
       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-violet-100 font-semibold text-violet-700">
@@ -245,9 +368,26 @@ export default function InternManagement() {
     </div>
   );
 
+  const StatusBadge = ({ status }) => {
+    const styles = {
+      Active: "bg-emerald-50 text-emerald-700",
+      Deactivated: "bg-red-50 text-red-700",
+      Suspended: "bg-amber-50 text-amber-700",
+    };
+
+    return (
+      <span
+        className={`rounded-full px-3 py-1 text-xs font-medium ${
+          styles[status] || "bg-slate-100 text-slate-600"
+        }`}
+      >
+        {status}
+      </span>
+    );
+  };
+
   return (
     <div className="space-y-6">
-
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -255,7 +395,7 @@ export default function InternManagement() {
             Intern Management
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Review registrations and manage internship details.
+            Review registrations and manage intern accounts.
           </p>
         </div>
 
@@ -275,61 +415,50 @@ export default function InternManagement() {
       {/* Alerts */}
       {error && (
         <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          <AlertCircle size={18} className="shrink-0" />
+          <AlertCircle size={18} />
           {error}
         </div>
       )}
 
       {successMessage && (
         <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-          <CheckCircle size={18} className="shrink-0" />
+          <CheckCircle size={18} />
           {successMessage}
         </div>
       )}
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-
+      {/* Statistics */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Total Interns</p>
-              <h2 className="mt-2 text-3xl font-bold text-slate-800">
-                {interns.length + pendingInterns.length}
-              </h2>
-            </div>
-            <div className="rounded-xl bg-violet-50 p-3 text-violet-600">
-              <Users size={22} />
-            </div>
-          </div>
+          <p className="text-sm text-slate-500">Total Interns</p>
+          <h2 className="mt-2 text-3xl font-bold text-slate-800">
+            {interns.length + pendingInterns.length}
+          </h2>
+          <Users className="mt-2 text-violet-600" size={22} />
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Active Interns</p>
-              <h2 className="mt-2 text-3xl font-bold text-slate-800">
-                {interns.length}
-              </h2>
-            </div>
-            <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
-              <UserRound size={22} />
-            </div>
-          </div>
+          <p className="text-sm text-slate-500">Active Interns</p>
+          <h2 className="mt-2 text-3xl font-bold text-emerald-600">
+            {activeCount}
+          </h2>
+          <UserCheck className="mt-2 text-emerald-600" size={22} />
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Pending Approval</p>
-              <h2 className="mt-2 text-3xl font-bold text-slate-800">
-                {pendingInterns.length}
-              </h2>
-            </div>
-            <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
-              <Clock3 size={22} />
-            </div>
-          </div>
+          <p className="text-sm text-slate-500">Deactivated Interns</p>
+          <h2 className="mt-2 text-3xl font-bold text-red-600">
+            {deactivatedCount}
+          </h2>
+          <UserX className="mt-2 text-red-600" size={22} />
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <p className="text-sm text-slate-500">Suspended Interns</p>
+          <h2 className="mt-2 text-3xl font-bold text-amber-600">
+            {suspendedCount}
+          </h2>
+          <ShieldAlert className="mt-2 text-amber-600" size={22} />
         </div>
       </div>
 
@@ -346,14 +475,13 @@ export default function InternManagement() {
             placeholder="Search interns by name or email..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none transition focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+            className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
           />
         </div>
       </div>
 
       {/* Pending Registrations */}
       <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white">
-
         <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50/60 px-5 py-4">
           <div>
             <h2 className="flex items-center gap-2 font-semibold text-slate-800">
@@ -372,22 +500,13 @@ export default function InternManagement() {
 
         {loading ? (
           <div className="flex justify-center py-10">
-            <LoaderCircle
-              className="animate-spin text-violet-500"
-              size={26}
-            />
+            <LoaderCircle className="animate-spin text-violet-500" size={26} />
           </div>
         ) : filteredPendingInterns.length === 0 ? (
           <div className="py-12 text-center">
-            <CheckCircle
-              className="mx-auto text-emerald-400"
-              size={34}
-            />
+            <CheckCircle className="mx-auto text-emerald-400" size={34} />
             <p className="mt-3 font-medium text-slate-600">
               No pending registrations
-            </p>
-            <p className="mt-1 text-sm text-slate-400">
-              All registration requests have been reviewed.
             </p>
           </div>
         ) : (
@@ -419,7 +538,7 @@ export default function InternManagement() {
                       handleRegistrationAction(intern._id, "approve")
                     }
                     disabled={actionId === intern._id}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     {actionId === intern._id ? (
                       <LoaderCircle size={16} className="animate-spin" />
@@ -434,7 +553,7 @@ export default function InternManagement() {
                       handleRegistrationAction(intern._id, "reject")
                     }
                     disabled={actionId === intern._id}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
                   >
                     <UserX size={16} />
                     Reject
@@ -446,33 +565,26 @@ export default function InternManagement() {
         )}
       </div>
 
-      {/* Active Intern List */}
+      {/* All Intern Accounts */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-
         <div className="border-b border-slate-100 px-5 py-4">
           <h2 className="font-semibold text-slate-800">
-            Active Interns
+            Intern Accounts
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            {filteredInterns.length} active intern(s) found
+            {filteredInterns.length} intern account(s) found
           </p>
         </div>
 
         {loading ? (
           <div className="flex justify-center py-16">
-            <LoaderCircle
-              className="animate-spin text-violet-500"
-              size={28}
-            />
+            <LoaderCircle className="animate-spin text-violet-500" size={28} />
           </div>
         ) : filteredInterns.length === 0 ? (
           <div className="py-16 text-center">
             <Users className="mx-auto text-slate-300" size={36} />
             <p className="mt-3 font-medium text-slate-600">
-              No active interns found
-            </p>
-            <p className="mt-1 text-sm text-slate-400">
-              Try changing your search or approve a pending registration.
+              No intern accounts found
             </p>
           </div>
         ) : (
@@ -483,33 +595,33 @@ export default function InternManagement() {
                   ? intern.editedStartDate
                   : formatDateForInput(intern.startDate);
 
+              const isActive = intern.accountStatus === "Active";
+              const isDeactivated = intern.accountStatus === "Deactivated";
+              const isSuspended = intern.accountStatus === "Suspended";
+              const isProcessing = actionId === intern._id;
+
               return (
                 <div
                   key={intern._id}
-                  className="flex flex-col gap-5 px-5 py-5 transition hover:bg-slate-50"
+                  className="space-y-5 px-5 py-5 transition hover:bg-slate-50"
                 >
-                  {/* Intern Info */}
+                  {/* Intern Details */}
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <InternInfo intern={intern} />
 
-                    <div className="flex flex-wrap items-center gap-3 sm:gap-6">
-                      <div className="flex items-center gap-2 text-sm text-slate-500">
-                        <CalendarDays size={15} />
-                        <span>
-                          Registered{" "}
-                          {intern.createdAt
-                            ? new Date(intern.createdAt).toLocaleDateString()
-                            : "N/A"}
-                        </span>
-                      </div>
-
-                      <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-                        Active
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-sm text-slate-500">
+                        Registered{" "}
+                        {intern.createdAt
+                          ? new Date(intern.createdAt).toLocaleDateString()
+                          : "N/A"}
                       </span>
+
+                      <StatusBadge status={intern.accountStatus} />
                     </div>
                   </div>
 
-                  {/* Internship Start Date Editor */}
+                  {/* Start Date */}
                   <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-end sm:justify-between">
                     <div className="w-full sm:max-w-xs">
                       <label className="mb-2 block text-sm font-medium text-slate-700">
@@ -523,7 +635,8 @@ export default function InternManagement() {
                         onChange={(e) =>
                           handleStartDateChange(intern._id, e.target.value)
                         }
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                        disabled={!isActive}
+                        className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
                       />
 
                       <p className="mt-1 text-xs text-slate-400">
@@ -535,15 +648,16 @@ export default function InternManagement() {
 
                     <button
                       onClick={() => saveStartDate(intern)}
-                      disabled={!currentDate || savingId === intern._id}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={
+                        !currentDate ||
+                        savingId === intern._id ||
+                        !isActive
+                      }
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {savingId === intern._id ? (
                         <>
-                          <LoaderCircle
-                            size={16}
-                            className="animate-spin"
-                          />
+                          <LoaderCircle size={16} className="animate-spin" />
                           Saving...
                         </>
                       ) : (
@@ -553,6 +667,71 @@ export default function InternManagement() {
                         </>
                       )}
                     </button>
+                  </div>
+
+                  {/* Account Status Actions */}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-slate-500">
+                      {isActive
+                        ? "This intern can currently log in."
+                        : isSuspended
+                          ? "This intern is temporarily suspended and cannot log in."
+                          : "This intern is deactivated and cannot log in."}
+                    </p>
+
+                    <div className="flex flex-wrap gap-2">
+                      {/* Activate / Deactivate */}
+                      {(isActive || isDeactivated) && (
+                        <button
+                          onClick={() => handleAccountStatus(intern)}
+                          disabled={isProcessing}
+                          className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                            isActive
+                              ? "bg-red-600 hover:bg-red-700"
+                              : "bg-emerald-600 hover:bg-emerald-700"
+                          }`}
+                        >
+                          {isProcessing ? (
+                            <LoaderCircle size={16} className="animate-spin" />
+                          ) : (
+                            <Power size={16} />
+                          )}
+
+                          {isProcessing
+                            ? "Processing..."
+                            : isActive
+                              ? "Deactivate Account"
+                              : "Activate Account"}
+                        </button>
+                      )}
+
+                      {/* Suspend / Unsuspend */}
+                      {(isActive || isSuspended) && (
+                        <button
+                          onClick={() => handleSuspension(intern)}
+                          disabled={isProcessing}
+                          className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                            isSuspended
+                              ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                              : "border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                          }`}
+                        >
+                          {isProcessing ? (
+                            <LoaderCircle size={16} className="animate-spin" />
+                          ) : isSuspended ? (
+                            <ShieldCheck size={16} />
+                          ) : (
+                            <ShieldAlert size={16} />
+                          )}
+
+                          {isProcessing
+                            ? "Processing..."
+                            : isSuspended
+                              ? "Unsuspend Account"
+                              : "Suspend Account"}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );

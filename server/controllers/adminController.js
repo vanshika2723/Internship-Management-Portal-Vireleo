@@ -25,14 +25,85 @@ const getPendingInterns = async (req, res) => {
     });
   }
 };
+// SUSPEND INTERN
+const suspendIntern = async (req, res) => {
+  try {
+    const intern = await User.findById(req.params.id);
 
+    if (!intern || intern.role !== "Intern") {
+      return res.status(404).json({
+        success: false,
+        message: "Intern not found",
+      });
+    }
+
+    if (intern.accountStatus !== "Active") {
+      return res.status(400).json({
+        success: false,
+        message: "Only active interns can be suspended",
+      });
+    }
+
+    intern.accountStatus = "Suspended";
+    await intern.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Intern suspended successfully",
+      intern,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+
+// UNSUSPEND INTERN
+const unsuspendIntern = async (req, res) => {
+  try {
+    const intern = await User.findById(req.params.id);
+
+    if (!intern || intern.role !== "Intern") {
+      return res.status(404).json({
+        success: false,
+        message: "Intern not found",
+      });
+    }
+
+    if (intern.accountStatus !== "Suspended") {
+      return res.status(400).json({
+        success: false,
+        message: "Only suspended interns can be unsuspended",
+      });
+    }
+
+    intern.accountStatus = "Active";
+    await intern.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Intern activated successfully",
+      intern,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
 // Get all active interns
 const getAllInterns = async (req, res) => {
   try {
-    const interns = await User.find({
-      role: "Intern",
-      accountStatus: "Active",
-    }).select("-password");
+   const interns = await User.find({
+  role: "Intern",
+  accountStatus: {
+    $in: ["Active", "Deactivated", "Suspended"],
+  },
+}).select("-password");
 
     return res.status(200).json({
       success: true,
@@ -114,6 +185,83 @@ const rejectIntern = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to reject intern",
+    });
+  }
+};
+
+// Activate an intern account
+const activateIntern = async (req, res) => {
+  try {
+    const intern = await User.findById(req.params.id);
+
+    if (!intern || intern.role !== "Intern") {
+      return res.status(404).json({
+        success: false,
+        message: "Intern not found",
+      });
+    }
+
+    if (intern.accountStatus === "Pending Approval") {
+      return res.status(400).json({
+        success: false,
+        message: "Pending interns must be approved first",
+      });
+    }
+
+    if (intern.accountStatus === "Active") {
+      return res.status(400).json({
+        success: false,
+        message: "Intern account is already active",
+      });
+    }
+
+    intern.accountStatus = "Active";
+    await intern.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Intern account activated successfully",
+    });
+  } catch (error) {
+    console.error("ACTIVATE INTERN ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to activate intern account",
+    });
+  }
+};
+
+// Deactivate an intern account
+const deactivateIntern = async (req, res) => {
+  try {
+    const intern = await User.findById(req.params.id);
+
+    if (!intern || intern.role !== "Intern") {
+      return res.status(404).json({
+        success: false,
+        message: "Intern not found",
+      });
+    }
+
+    if (intern.accountStatus !== "Active") {
+      return res.status(400).json({
+        success: false,
+        message: "Only active interns can be deactivated",
+      });
+    }
+
+    intern.accountStatus = "Deactivated";
+    await intern.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Intern account deactivated successfully",
+    });
+  } catch (error) {
+    console.error("DEACTIVATE INTERN ERROR:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to deactivate intern account",
     });
   }
 };
@@ -571,4 +719,8 @@ module.exports = {
   getTrialReviewDetails,
   updateTrialDayReview,
   decideTrial,
+  activateIntern,
+deactivateIntern,
+suspendIntern,
+unsuspendIntern,
 };

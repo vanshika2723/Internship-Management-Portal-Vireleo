@@ -7,20 +7,22 @@ const {
   loginUser,
   getMe,
   changePassword,
+  forgotPassword,
+  resetPassword,
 } = require("../controllers/authController");
 
 const { protect } = require("../middleware/authMiddleware");
 
-// Registration
+// Registration & Login
 router.post("/register", registerIntern);
-
-// Login
 router.post("/login", loginUser);
 
-// Get logged-in user profile
-router.get("/me", protect, getMe);
+// Forgot & Reset Password
+router.post("/forgot-password", forgotPassword);
+router.patch("/reset-password/:token", resetPassword);
 
-// Change Password
+// Protected Routes
+router.get("/me", protect, getMe);
 router.patch("/change-password", protect, changePassword);
 
 module.exports = router;

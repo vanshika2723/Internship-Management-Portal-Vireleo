@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
 
@@ -21,6 +22,17 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       minlength: 6,
+    },
+
+    // Forgot Password Fields
+    resetPasswordToken: {
+      type: String,
+      default: null,
+    },
+
+    resetPasswordExpires: {
+      type: Date,
+      default: null,
     },
 
     role: {
@@ -69,11 +81,13 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
-completedWeeks: {
-  type: Number,
-  default: 0,
-  min: 0,
-},
+
+    completedWeeks: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     githubProfile: {
       type: String,
       default: "",
@@ -84,20 +98,17 @@ completedWeeks: {
       default: "",
     },
 
-    // Internship Status
     internshipStatus: {
       type: String,
       enum: ["Ongoing", "Completed", "Extended", "Withdrawn", "Terminated"],
       default: "Ongoing",
     },
 
-    // Internship Completion Date
     completionDate: {
       type: Date,
       default: null,
     },
 
-    // Final Admin Approval
     completionApproved: {
       type: Boolean,
       default: false,
@@ -114,7 +125,6 @@ completedWeeks: {
       default: null,
     },
 
-    // Admin Remarks
     completionRemarks: {
       type: String,
       default: "",

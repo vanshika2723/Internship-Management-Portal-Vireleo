@@ -49,13 +49,9 @@ export default function Login() {
         throw new Error(data.message || "Invalid email or password");
       }
 
-      // Save authentication token
       localStorage.setItem("vimp_token", data.token);
-
-      // Save user information
       localStorage.setItem("vimp_user", JSON.stringify(data.user));
 
-      // Redirect according to role
       if (data.user.role === "Admin") {
         navigate("/admin/dashboard");
       } else if (data.user.role === "Intern") {
@@ -91,7 +87,6 @@ export default function Login() {
                 <h1 className="text-xl font-bold tracking-[0.18em]">
                   VIRELEO
                 </h1>
-
                 <p className="text-[10px] text-slate-400 tracking-[0.25em]">
                   INTERNSHIP PORTAL
                 </p>
@@ -166,7 +161,6 @@ export default function Login() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Error Message */}
               {error && (
                 <div className="flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-600">
                   <AlertCircle size={18} className="shrink-0 mt-0.5" />
@@ -223,7 +217,7 @@ export default function Login() {
                 </div>
               </div>
 
-              {/* Remember Me */}
+              {/* Remember Me & Forgot Password */}
               <div className="flex items-center justify-between text-sm">
                 <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
                   <input
@@ -234,6 +228,13 @@ export default function Login() {
                   />
                   Remember me
                 </label>
+
+                <Link
+                  to="/forgot-password"
+                  className="font-semibold text-blue-600 hover:text-blue-700 transition"
+                >
+                  Forgot Password?
+                </Link>
               </div>
 
               {/* Submit */}
@@ -255,17 +256,19 @@ export default function Login() {
                 )}
               </button>
             </form>
-<div className="mt-6 text-center">
-  <p className="text-sm text-slate-500">
-    Don't have an account?{" "}
-    <Link
-      to="/register"
-      className="font-semibold text-blue-600 hover:text-blue-700"
-    >
-      Create Account
-    </Link>
-  </p>
-</div>
+
+            <div className="mt-6 text-center">
+              <p className="text-sm text-slate-500">
+                Don't have an account?{" "}
+                <Link
+                  to="/register"
+                  className="font-semibold text-blue-600 hover:text-blue-700"
+                >
+                  Create Account
+                </Link>
+              </p>
+            </div>
+
             <div className="mt-8 border-t border-slate-100 pt-6 text-center">
               <p className="text-xs text-slate-400">
                 Access is provided to authorized VIRELEO interns and administrators.

@@ -13,6 +13,10 @@ const {
   getTrialReviewDetails,
   updateTrialDayReview,
   decideTrial,
+  activateIntern,
+  deactivateIntern,
+  suspendIntern,
+unsuspendIntern,
 } = require("../controllers/adminController");
 
 const {
@@ -28,7 +32,10 @@ router.get("/pending-interns", getPendingInterns);
 router.get("/interns", getAllInterns);
 router.patch("/approve-intern/:id", approveIntern);
 router.patch("/reject-intern/:id", rejectIntern);
-
+router.patch("/activate-intern/:id", activateIntern);
+router.patch("/deactivate-intern/:id", deactivateIntern);
+router.patch("/suspend-intern/:id", suspendIntern);
+router.patch("/unsuspend-intern/:id", unsuspendIntern);
 // Internship completion
 router.patch(
   "/approve-completion/:id",
