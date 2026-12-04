@@ -436,20 +436,26 @@ export default function WeeklyTasks() {
         top: 0,
         behavior: "smooth",
       });
-    } catch (err) {
-      console.error(
-        "Create Weekly Task Error:",
-        err.response?.data || err
-      );
+    }  catch (err) {
+  console.error(
+    "Create Weekly Task Error:",
+    err.response?.data || err
+  );
 
-      setError(
-        err.response?.data?.error ||
-          err.response?.data?.message ||
-          "Failed to create weekly tasks."
-      );
-    } finally {
-      setSaving(false);
-    }
+  const serverError = err.response?.data;
+
+  const errorMessage =
+    Array.isArray(serverError?.error)
+      ? serverError.error.join(", ")
+      : typeof serverError?.error === "string"
+      ? serverError.error
+      : serverError?.message ||
+        "Failed to create weekly tasks.";
+
+  setError(errorMessage);
+} finally {
+  setSaving(false);
+}
   };
 
   const inputClass =
