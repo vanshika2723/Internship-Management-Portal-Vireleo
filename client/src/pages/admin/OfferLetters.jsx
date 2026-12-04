@@ -668,7 +668,20 @@ export default function OfferLetters() {
                 />
               </div>
 
-            
+              <div>
+                <label className="mb-2 block text-sm font-semibold text-slate-700">
+                  Authorized Signatory *
+                </label>
+
+                <input
+                  name="authorizedSignatory"
+                  value={form.authorizedSignatory}
+                  onChange={updateForm}
+                  required
+                  placeholder="Enter authorized signatory name/designation"
+                  className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-indigo-400"
+                />
+              </div>
 
               <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
                 <button
