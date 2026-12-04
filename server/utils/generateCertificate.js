@@ -64,12 +64,8 @@ const generateCertificate = async (certificate) => {
   };
 
   try {
-    // ---------- VERIFICATION URL ----------
-    const frontendUrl = (
-      process.env.FRONTEND_URL || "http://localhost:5173"
-      
-    ).replace(/\/+$/, "");
-    
+ const frontendUrl =
+  "https://internship-management-portal-virele.vercel.app";
 
     const verificationUrl =
       `${frontendUrl}/verify-certificate/${encodeURIComponent(
