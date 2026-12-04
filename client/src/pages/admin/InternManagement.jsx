@@ -38,7 +38,9 @@ export default function InternManagement() {
   const [actionId, setActionId] = useState(null);
   const [successMessage, setSuccessMessage] = useState("");
   const [editedDetails, setEditedDetails] = useState({});
-
+const [departments, setDepartments] = useState([]);
+const [departmentsLoading, setDepartmentsLoading] = useState(true);
+const [departmentError, setDepartmentError] = useState("");
   // Format date for date input
   const formatDateForInput = (date) => {
     if (!date) return "";
@@ -92,10 +94,43 @@ export default function InternManagement() {
       setLoading(false);
     }
   };
+// Fetch active departments from Department Management
+const fetchDepartments = async () => {
+  setDepartmentsLoading(true);
+  setDepartmentError("");
 
-  useEffect(() => {
-    fetchInterns();
-  }, []);
+  try {
+    const token = localStorage.getItem("vimp_token");
+
+    const response = await fetch(`${API_URL}/departments`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to fetch departments.");
+    }
+
+    setDepartments(
+      (data.departments || []).filter(
+        (department) => department.isActive
+      )
+    );
+  } catch (err) {
+    setDepartmentError(
+      err.message || "Unable to load departments."
+    );
+  } finally {
+    setDepartmentsLoading(false);
+  }
+};
+useEffect(() => {
+  fetchInterns();
+  fetchDepartments();
+}, []);
 
   // Search
   const matchesSearch = (intern) => {
@@ -205,7 +240,18 @@ export default function InternManagement() {
 
     return data;
   };
+const isActiveDepartment = departments.some(
+  (department) => department.name === details.department
+);
 
+const isPreviouslyAssignedDepartment =
+  intern.department === details.department;
+
+if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
+  throw new Error(
+    "Please select an active department from Department Management."
+  );
+}
   // Save existing intern details
   const handleSaveDetails = async (intern) => {
     setSavingId(intern._id);
@@ -617,22 +663,60 @@ export default function InternManagement() {
 
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <label className="mb-2 block text-sm font-medium text-slate-700">
-            Department
-          </label>
+     <div>
+  <label className="mb-2 block text-sm font-medium text-slate-700">
+    Department *
+  </label>
 
-          <input
-            type="text"
-            value={details.department}
-            onChange={(e) =>
-              handleDetailsChange(intern, "department", e.target.value)
-            }
-            disabled={disabled}
-            placeholder="Enter department"
-            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
-          />
-        </div>
+  <select
+    value={details.department}
+    onChange={(e) =>
+      handleDetailsChange(intern, "department", e.target.value)
+    }
+    disabled={disabled || departmentsLoading || Boolean(departmentError)}
+    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+  >
+    <option value="">
+      {departmentsLoading
+        ? "Loading departments..."
+        : departmentError
+          ? "Unable to load departments"
+          : departments.length === 0
+            ? "No active departments available"
+            : "Select Department"}
+    </option>
+
+    {/* Preserve an existing department if it has since become inactive */}
+    {details.department &&
+      !departments.some(
+        (department) => department.name === details.department
+      ) && (
+        <option value={details.department}>
+          {details.department} (Previously Assigned)
+        </option>
+      )}
+
+    {departments.map((department) => (
+      <option key={department._id} value={department.name}>
+        {department.name}
+      </option>
+    ))}
+  </select>
+
+  {departmentError && (
+    <p className="mt-1 text-xs text-red-600">
+      {departmentError}
+    </p>
+  )}
+
+  {!departmentError &&
+    !departmentsLoading &&
+    departments.length === 0 && (
+      <p className="mt-1 text-xs text-amber-600">
+        Please create and activate a department in Department Management first.
+      </p>
+    )}
+</div>
 
         <div>
           <label className="mb-2 block text-sm font-medium text-slate-700">
