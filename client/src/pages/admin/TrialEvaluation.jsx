@@ -597,35 +597,37 @@ export default function TrialEvaluation() {
             <h2 className="font-bold text-slate-800">Trial Progress</h2>
 
             <div className="mt-5 grid grid-cols-3 gap-3">
-             {[1, 2, 3].map((day) => {
-  const saved = getSavedDayReview(day);
-  const available = day <= currentDay;
+      <div className="mt-5 grid grid-cols-3 gap-3">
+  {[1, 2, 3].map((day) => {
+    const saved = getSavedDayReview(day);
+    const available = day <= currentDay;
 
-  return (
-    <button
-      key={day}
-      type="button"
-      onClick={() => loadDayReview(day)}
-      className={`rounded-xl border p-3 text-center transition ${
-        activeDay === day
-          ? "border-indigo-500 bg-indigo-50"
-          : "border-slate-200 bg-white hover:bg-slate-50"
-      }`}
-    >
-      <p className="text-xs font-medium text-slate-500">
-        DAY {day}
-      </p>
+    return (
+      <button
+        key={day}
+        type="button"
+        onClick={() => loadDayReview(day)}
+        className={`rounded-xl border p-3 text-center transition cursor-pointer ${
+          activeDay === day
+            ? "border-indigo-500 bg-indigo-50"
+            : "border-slate-200 bg-white hover:bg-slate-50"
+        }`}
+      >
+        <p className="text-xs font-medium text-slate-500">
+          DAY {day}
+        </p>
 
-      <p className="mt-2 text-sm font-bold text-slate-800">
-        {saved ? "Reviewed" : available ? "Pending" : "Upcoming"}
-      </p>
+        <p className="mt-2 text-sm font-bold text-slate-800">
+          {saved ? "Reviewed" : available ? "Pending" : "Upcoming"}
+        </p>
 
-      {saved && (
-        <CheckCircle2 className="mx-auto mt-2 h-5 w-5 text-emerald-600" />
-      )}
-    </button>
-  );
-})}
+        {saved && (
+          <CheckCircle2 className="mx-auto mt-2 h-5 w-5 text-emerald-600" />
+        )}
+      </button>
+    );
+  })}
+</div>
             </div>
 
             <p className="mt-4 text-xs text-slate-500">
