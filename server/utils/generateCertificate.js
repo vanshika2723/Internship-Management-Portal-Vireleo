@@ -6,8 +6,14 @@ const generateCertificate = async (certificate) => {
   const doc = new PDFDocument({
     size: "A4",
     layout: "landscape",
-    margin: 40,
-    bufferPages: true,
+    margins: {
+      top: 20,
+      bottom: 20,
+      left: 20,
+      right: 20,
+    },
+    bufferPages: false,
+    autoFirstPage: true,
     info: {
       Title: "VIRELEO Certificate of Completion",
       Author: "VIRELEO",
@@ -21,7 +27,10 @@ const generateCertificate = async (certificate) => {
   doc.on("data", (chunk) => buffers.push(chunk));
 
   const pdfPromise = new Promise((resolve, reject) => {
-    doc.on("end", () => resolve(Buffer.concat(buffers)));
+    doc.on("end", () => {
+      resolve(Buffer.concat(buffers));
+    });
+
     doc.on("error", reject);
   });
 
@@ -40,7 +49,11 @@ const generateCertificate = async (certificate) => {
   const height = doc.page.height;
 
   const safeText = (value, fallback = "Not specified") => {
-    if (value === undefined || value === null || String(value).trim() === "") {
+    if (
+      value === undefined ||
+      value === null ||
+      String(value).trim() === ""
+    ) {
       return fallback;
     }
 
@@ -60,19 +73,26 @@ const generateCertificate = async (certificate) => {
       day: "2-digit",
       month: "long",
       year: "numeric",
+      timeZone: "UTC",
     });
   };
 
   try {
- const frontendUrl =
-  "https://internship-management-portal-virele.vercel.app";
+    const frontendUrl =
+      "https://internship-management-portal-virele.vercel.app";
+
+    const certificateId = safeText(
+      certificate.certificateId,
+      "CERTIFICATE"
+    );
 
     const verificationUrl =
       `${frontendUrl}/verify-certificate/${encodeURIComponent(
-        certificate.certificateId
+        certificateId
       )}`;
 
     // ---------- GENERATE QR CODE ----------
+
     const qrBuffer = await QRCode.toBuffer(verificationUrl, {
       type: "png",
       width: 500,
@@ -85,18 +105,25 @@ const generateCertificate = async (certificate) => {
     });
 
     // ---------- BACKGROUND ----------
-    doc.rect(0, 0, width, height).fill(COLORS.background);
 
-    doc.rect(0, 0, width, 10).fill(COLORS.orange);
+    doc
+      .rect(0, 0, width, height)
+      .fill(COLORS.background);
 
-    // Outer border
+    doc
+      .rect(0, 0, width, 10)
+      .fill(COLORS.orange);
+
+    // ---------- OUTER BORDER ----------
+
     doc
       .lineWidth(3)
       .strokeColor(COLORS.black)
       .rect(20, 20, width - 40, height - 40)
       .stroke();
 
-    // Inner border
+    // ---------- INNER BORDER ----------
+
     doc
       .lineWidth(1)
       .strokeColor(COLORS.orange)
@@ -104,12 +131,15 @@ const generateCertificate = async (certificate) => {
       .stroke();
 
     // ---------- BRAND HEADER ----------
+
     doc
       .fillColor(COLORS.black)
       .font("Helvetica-Bold")
       .fontSize(27)
       .text("VIRELEO", 0, 48, {
+        width,
         align: "center",
+        lineBreak: false,
       });
 
     doc
@@ -117,8 +147,10 @@ const generateCertificate = async (certificate) => {
       .font("Helvetica")
       .fontSize(8)
       .text("INTERNSHIP MANAGEMENT PORTAL", 0, 82, {
+        width,
         align: "center",
         characterSpacing: 2,
+        lineBreak: false,
       });
 
     doc
@@ -129,6 +161,7 @@ const generateCertificate = async (certificate) => {
       .stroke();
 
     // ---------- CERTIFICATE LABEL ----------
+
     doc
       .roundedRect(width / 2 - 68, 120, 136, 22, 11)
       .fill(COLORS.orangeLight);
@@ -138,16 +171,21 @@ const generateCertificate = async (certificate) => {
       .font("Helvetica-Bold")
       .fontSize(8)
       .text("OFFICIAL RECOGNITION", 0, 127, {
+        width,
         align: "center",
+        lineBreak: false,
       });
 
     // ---------- MAIN TITLE ----------
+
     doc
       .fillColor(COLORS.black)
       .font("Helvetica-Bold")
       .fontSize(25)
       .text("CERTIFICATE OF COMPLETION", 0, 158, {
+        width,
         align: "center",
+        lineBreak: false,
       });
 
     doc
@@ -155,11 +193,17 @@ const generateCertificate = async (certificate) => {
       .font("Helvetica")
       .fontSize(11)
       .text("This certificate is proudly presented to", 0, 199, {
+        width,
         align: "center",
+        lineBreak: false,
       });
 
     // ---------- INTERN NAME ----------
-    const internName = safeText(certificate.internName, "Intern");
+
+    const internName = safeText(
+      certificate.internName,
+      "Intern"
+    );
 
     doc
       .fillColor(COLORS.orange)
@@ -169,6 +213,7 @@ const generateCertificate = async (certificate) => {
         width: width - 130,
         align: "center",
         ellipsis: true,
+        lineBreak: false,
       });
 
     doc
@@ -179,6 +224,7 @@ const generateCertificate = async (certificate) => {
       .stroke();
 
     // ---------- DEPARTMENT DESCRIPTION ----------
+
     const department = safeText(
       certificate.department,
       "the assigned department"
@@ -196,21 +242,36 @@ const generateCertificate = async (certificate) => {
           width: width - 170,
           align: "center",
           lineGap: 3,
+          lineBreak: false,
+          ellipsis: true,
         }
       );
 
     // ---------- INTERNSHIP DETAILS ----------
+
     const cardX = 95;
     const cardY = 335;
     const cardWidth = width - 190;
     const cardHeight = 66;
 
     doc
-      .roundedRect(cardX, cardY, cardWidth, cardHeight, 8)
+      .roundedRect(
+        cardX,
+        cardY,
+        cardWidth,
+        cardHeight,
+        8
+      )
       .fill(COLORS.white);
 
     doc
-      .roundedRect(cardX, cardY, 4, cardHeight, 2)
+      .roundedRect(
+        cardX,
+        cardY,
+        4,
+        cardHeight,
+        2
+      )
       .fill(COLORS.orange);
 
     const columns = [
@@ -241,6 +302,7 @@ const generateCertificate = async (certificate) => {
         .fontSize(7)
         .text(item.label, item.x, cardY + 15, {
           width: item.w,
+          lineBreak: false,
         });
 
       doc
@@ -250,33 +312,43 @@ const generateCertificate = async (certificate) => {
         .text(item.value, item.x, cardY + 34, {
           width: item.w,
           ellipsis: true,
+          lineBreak: false,
         });
     });
 
     // ---------- SKILLS SUMMARY ----------
-    if (certificate.skillsSummary) {
-      doc
-        .fillColor(COLORS.grey)
-        .font("Helvetica-Bold")
-        .fontSize(8)
-        .text("SKILLS & PROJECT CONTRIBUTIONS", 0, 420, {
-          align: "center",
-        });
 
-      doc
-        .fillColor(COLORS.dark)
-        .font("Helvetica")
-        .fontSize(9)
-        .text(String(certificate.skillsSummary), 110, 435, {
-          width: width - 220,
-          align: "center",
-          height: 25,
-          ellipsis: true,
-        });
-    }
+    const skillsSummary = safeText(
+      certificate.skillsSummary,
+      "Successfully completed practical training and project work."
+    );
+
+    doc
+      .fillColor(COLORS.grey)
+      .font("Helvetica-Bold")
+      .fontSize(8)
+      .text("SKILLS & PROJECT CONTRIBUTIONS", 0, 413, {
+        width,
+        align: "center",
+        lineBreak: false,
+      });
+
+    // Keep summary within the available certificate area
+    doc
+      .fillColor(COLORS.dark)
+      .font("Helvetica")
+      .fontSize(8)
+      .text(skillsSummary, 85, 429, {
+        width: width - 170,
+        height: 24,
+        align: "center",
+        lineGap: 2,
+        ellipsis: true,
+      });
 
     // ---------- FOOTER DIVIDER ----------
-    const footerY = 455;
+
+    const footerY = 458;
 
     doc
       .moveTo(65, footerY)
@@ -286,36 +358,47 @@ const generateCertificate = async (certificate) => {
       .stroke();
 
     // ---------- CERTIFICATE ID ----------
+
     doc
       .fillColor(COLORS.grey)
       .font("Helvetica-Bold")
       .fontSize(7)
-      .text("CERTIFICATE ID", 65, footerY + 12);
+      .text("CERTIFICATE ID", 65, footerY + 10, {
+        lineBreak: false,
+      });
 
     doc
       .fillColor(COLORS.black)
       .font("Helvetica-Bold")
       .fontSize(9)
-      .text(safeText(certificate.certificateId), 65, footerY + 25, {
+      .text(certificateId, 65, footerY + 23, {
         width: 220,
+        lineBreak: false,
+        ellipsis: true,
       });
 
     // ---------- ISSUE DATE ----------
+
     doc
       .fillColor(COLORS.grey)
       .font("Helvetica-Bold")
       .fontSize(7)
-      .text("DATE OF ISSUE", 65, footerY + 46);
+      .text("DATE OF ISSUE", 65, footerY + 42, {
+        lineBreak: false,
+      });
 
     doc
       .fillColor(COLORS.black)
       .font("Helvetica")
       .fontSize(9)
-      .text(formatDate(certificate.issueDate), 65, footerY + 58);
+      .text(formatDate(certificate.issueDate), 65, footerY + 54, {
+        lineBreak: false,
+      });
 
     // ---------- AUTHORIZED SIGNATORY ----------
+
     const signX = width / 2 - 90;
-    const signY = footerY + 52;
+    const signY = footerY + 47;
 
     doc
       .moveTo(signX, signY)
@@ -329,13 +412,17 @@ const generateCertificate = async (certificate) => {
       .font("Helvetica-Bold")
       .fontSize(10)
       .text(
-        safeText(certificate.authorizedSignatory, "Authorized Signatory"),
+        safeText(
+          certificate.authorizedSignatory,
+          "Authorized Signatory"
+        ),
         signX - 5,
-        signY + 7,
+        signY + 5,
         {
           width: 190,
           align: "center",
           ellipsis: true,
+          lineBreak: false,
         }
       );
 
@@ -343,31 +430,38 @@ const generateCertificate = async (certificate) => {
       .fillColor(COLORS.grey)
       .font("Helvetica")
       .fontSize(8)
-      .text("Authorized Signatory", signX - 5, signY + 22, {
+      .text("Authorized Signatory", signX - 5, signY + 19, {
         width: 190,
         align: "center",
+        lineBreak: false,
       });
 
     doc
       .fillColor(COLORS.orange)
       .font("Helvetica-Bold")
       .fontSize(8)
-      .text("VIRELEO", signX - 5, signY + 35, {
+      .text("VIRELEO", signX - 5, signY + 31, {
         width: 190,
         align: "center",
+        lineBreak: false,
       });
 
     // ---------- QR CODE ----------
-    const qrSize = 85;
-    const qrX = width - 155;
-    const qrY = 458;
 
-    // White background for QR
+    const qrSize = 78;
+    const qrX = width - 150;
+    const qrY = 459;
+
     doc
-      .roundedRect(qrX - 5, qrY - 5, qrSize + 10, qrSize + 10, 5)
+      .roundedRect(
+        qrX - 5,
+        qrY - 5,
+        qrSize + 10,
+        qrSize + 10,
+        5
+      )
       .fill(COLORS.white);
 
-    // Embed QR PNG into PDF
     doc.image(qrBuffer, qrX, qrY, {
       width: qrSize,
       height: qrSize,
@@ -377,25 +471,37 @@ const generateCertificate = async (certificate) => {
       .fillColor(COLORS.black)
       .font("Helvetica-Bold")
       .fontSize(7)
-      .text("SCAN TO VERIFY", qrX - 8, qrY + qrSize + 7, {
-        width: qrSize + 16,
-        align: "center",
-      });
+      .text(
+        "SCAN TO VERIFY",
+        qrX - 8,
+        qrY + qrSize + 5,
+        {
+          width: qrSize + 16,
+          align: "center",
+          lineBreak: false,
+        }
+      );
 
     // ---------- BOTTOM ACCENT ----------
+
     doc
       .rect(30, height - 25, width - 60, 3)
       .fill(COLORS.orange);
 
     // ---------- FINALIZE PDF ----------
+
     doc.end();
 
     return await pdfPromise;
-  } catch (error) {
-    console.error("Certificate PDF generation error:", error);
 
-    if (!doc.ended) {
-      doc.end();
+  } catch (error) {
+    console.error(
+      "Certificate PDF generation error:",
+      error
+    );
+
+    if (!doc.destroyed) {
+      doc.destroy();
     }
 
     throw error;
