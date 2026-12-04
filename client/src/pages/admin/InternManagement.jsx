@@ -37,8 +37,9 @@ export default function InternManagement() {
   const [savingId, setSavingId] = useState(null);
   const [actionId, setActionId] = useState(null);
   const [successMessage, setSuccessMessage] = useState("");
+  const [editedDetails, setEditedDetails] = useState({});
 
-  // Format date
+  // Format date for date input
   const formatDateForInput = (date) => {
     if (!date) return "";
 
@@ -84,6 +85,7 @@ export default function InternManagement() {
 
       setInterns(activeData.interns || []);
       setPendingInterns(pendingData.interns || []);
+      setEditedDetails({});
     } catch (err) {
       setError(err.message || "Unable to load interns.");
     } finally {
@@ -108,6 +110,123 @@ export default function InternManagement() {
   const filteredInterns = interns.filter(matchesSearch);
   const filteredPendingInterns = pendingInterns.filter(matchesSearch);
 
+  // Get current or edited details
+  const getInternDetails = (intern) => ({
+    department:
+      editedDetails[intern._id]?.department ?? intern.department ?? "",
+    batch: editedDetails[intern._id]?.batch ?? intern.batch ?? "",
+    startDate:
+      editedDetails[intern._id]?.startDate ??
+      formatDateForInput(intern.startDate),
+    expectedEndDate:
+      editedDetails[intern._id]?.expectedEndDate ??
+      formatDateForInput(intern.expectedEndDate),
+  });
+
+  // Handle details input changes
+  const handleDetailsChange = (intern, field, value) => {
+    setEditedDetails((prev) => ({
+      ...prev,
+      [intern._id]: {
+        department:
+          prev[intern._id]?.department ?? intern.department ?? "",
+        batch: prev[intern._id]?.batch ?? intern.batch ?? "",
+        startDate:
+          prev[intern._id]?.startDate ??
+          formatDateForInput(intern.startDate),
+        expectedEndDate:
+          prev[intern._id]?.expectedEndDate ??
+          formatDateForInput(intern.expectedEndDate),
+        [field]: value,
+      },
+    }));
+  };
+
+  // Save all intern details through combined endpoint
+  const saveInternDetails = async (intern) => {
+    const details = getInternDetails(intern);
+
+    if (
+      !details.department.trim() ||
+      !details.batch.trim() ||
+      !details.startDate ||
+      !details.expectedEndDate
+    ) {
+      throw new Error(
+        "Department, Batch, Start Date and End Date are required."
+      );
+    }
+
+    if (details.expectedEndDate <= details.startDate) {
+      throw new Error("End Date must be after Start Date.");
+    }
+
+    const token = localStorage.getItem("vimp_token");
+
+    const response = await fetch(
+      `${API_URL}/admin/update-intern-details/${intern._id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(details),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to update intern details.");
+    }
+
+    setInterns((prev) =>
+      prev.map((item) =>
+        item._id === intern._id
+          ? { ...item, ...data.intern }
+          : item
+      )
+    );
+
+    setPendingInterns((prev) =>
+      prev.map((item) =>
+        item._id === intern._id
+          ? { ...item, ...data.intern }
+          : item
+      )
+    );
+
+    setEditedDetails((prev) => {
+      const updated = { ...prev };
+      delete updated[intern._id];
+      return updated;
+    });
+
+    return data;
+  };
+
+  // Save existing intern details
+  const handleSaveDetails = async (intern) => {
+    setSavingId(intern._id);
+    setError("");
+    setSuccessMessage("");
+
+    try {
+      const data = await saveInternDetails(intern);
+
+      setSuccessMessage(
+        `Intern details updated successfully. Duration: ${
+          data.intern.internshipDuration || "Updated"
+        }`
+      );
+    } catch (err) {
+      setError(err.message || "Unable to update intern details.");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   // Export data
   const getExportData = () => {
     const allInterns = [
@@ -124,11 +243,14 @@ export default function InternManagement() {
     return allInterns.map((intern) => ({
       Name: intern.fullName || "N/A",
       Email: intern.email || "N/A",
+      Department: intern.department || "N/A",
+      Batch: intern.batch || "N/A",
       "Account Status": intern.accountStatus || "N/A",
       "Registration Status": intern.registrationStatus,
       "Start Date": formatDateForInput(intern.startDate) || "N/A",
       "Expected End Date":
         formatDateForInput(intern.expectedEndDate) || "N/A",
+      Duration: intern.internshipDuration || "N/A",
       "Registration Date": intern.createdAt
         ? new Date(intern.createdAt).toLocaleDateString()
         : "N/A",
@@ -253,9 +375,18 @@ export default function InternManagement() {
   const handleRegistrationAction = async (internId, action) => {
     const isApprove = action === "approve";
 
+    const intern = pendingInterns.find(
+      (item) => item._id === internId
+    );
+
+    if (!intern) {
+      setError("Intern not found.");
+      return;
+    }
+
     const confirmed = window.confirm(
       isApprove
-        ? "Are you sure you want to approve this intern?"
+        ? "Save assigned details and approve this intern?"
         : "Are you sure you want to reject this registration?"
     );
 
@@ -267,6 +398,11 @@ export default function InternManagement() {
 
     try {
       const token = localStorage.getItem("vimp_token");
+
+      // Save department, batch and dates before approval
+      if (isApprove) {
+        await saveInternDetails(intern);
+      }
 
       const response = await fetch(
         `${API_URL}/admin/${action}-intern/${internId}`,
@@ -286,7 +422,7 @@ export default function InternManagement() {
 
       setSuccessMessage(
         isApprove
-          ? "Intern registration approved successfully."
+          ? "Intern details saved and registration approved successfully."
           : "Intern registration rejected successfully."
       );
 
@@ -414,152 +550,6 @@ export default function InternManagement() {
     }
   };
 
-  // Update start date
-  const handleStartDateChange = (internId, newDate) => {
-    setInterns((prev) =>
-      prev.map((intern) =>
-        intern._id === internId
-          ? { ...intern, editedStartDate: newDate }
-          : intern
-      )
-    );
-  };
-
-  // Update end date
-  const handleEndDateChange = (internId, newDate) => {
-    setInterns((prev) =>
-      prev.map((intern) =>
-        intern._id === internId
-          ? { ...intern, editedEndDate: newDate }
-          : intern
-      )
-    );
-  };
-
-  // Save start date
-  const saveStartDate = async (intern) => {
-    const startDate = intern.editedStartDate;
-
-    if (!startDate) {
-      setError("Please select an internship start date.");
-      return;
-    }
-
-    setSavingId(intern._id);
-    setError("");
-    setSuccessMessage("");
-
-    try {
-      const token = localStorage.getItem("vimp_token");
-
-      const response = await fetch(
-        `${API_URL}/admin/update-start-date/${intern._id}`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ startDate }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "Failed to update start date");
-      }
-
-      setInterns((prev) =>
-        prev.map((item) =>
-          item._id === intern._id
-            ? {
-                ...item,
-                startDate: data.intern.startDate,
-                editedStartDate: formatDateForInput(data.intern.startDate),
-              }
-            : item
-        )
-      );
-
-      setSuccessMessage(
-        `Internship start date updated for ${intern.fullName || "intern"}.`
-      );
-    } catch (err) {
-      setError(err.message || "Unable to update start date.");
-    } finally {
-      setSavingId(null);
-    }
-  };
-
-  // Save end date
-  const saveEndDate = async (intern) => {
-    const expectedEndDate = intern.editedEndDate;
-
-    if (!expectedEndDate) {
-      setError("Please select an expected internship end date.");
-      return;
-    }
-
-    const startDate =
-      intern.editedStartDate || formatDateForInput(intern.startDate);
-
-    if (startDate && expectedEndDate <= startDate) {
-      setError("Expected end date must be after internship start date.");
-      return;
-    }
-
-    setSavingId(intern._id);
-    setError("");
-    setSuccessMessage("");
-
-    try {
-      const token = localStorage.getItem("vimp_token");
-
-      const response = await fetch(
-        `${API_URL}/admin/update-end-date/${intern._id}`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ expectedEndDate }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.message || "Failed to update expected end date"
-        );
-      }
-
-      setInterns((prev) =>
-        prev.map((item) =>
-          item._id === intern._id
-            ? {
-                ...item,
-                expectedEndDate: data.intern.expectedEndDate,
-                editedEndDate: formatDateForInput(
-                  data.intern.expectedEndDate
-                ),
-              }
-            : item
-        )
-      );
-
-      setSuccessMessage(
-        `Expected internship end date updated for ${intern.fullName || "intern"}.`
-      );
-    } catch (err) {
-      setError(err.message || "Unable to update expected end date.");
-    } finally {
-      setSavingId(null);
-    }
-  };
-
   // Statistics
   const activeCount = interns.filter(
     (intern) => intern.accountStatus === "Active"
@@ -618,6 +608,86 @@ export default function InternManagement() {
       >
         {status || "Unknown"}
       </span>
+    );
+  };
+
+  // Reusable internship detail fields
+  const InternshipFields = ({ intern, disabled = false }) => {
+    const details = getInternDetails(intern);
+
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700">
+            Department
+          </label>
+
+          <input
+            type="text"
+            value={details.department}
+            onChange={(e) =>
+              handleDetailsChange(intern, "department", e.target.value)
+            }
+            disabled={disabled}
+            placeholder="Enter department"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+          />
+        </div>
+
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700">
+            Batch
+          </label>
+
+          <input
+            type="text"
+            value={details.batch}
+            onChange={(e) =>
+              handleDetailsChange(intern, "batch", e.target.value)
+            }
+            disabled={disabled}
+            placeholder="Enter batch"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+          />
+        </div>
+
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700">
+            Internship Start Date
+          </label>
+
+          <input
+            type="date"
+            value={details.startDate}
+            onChange={(e) =>
+              handleDetailsChange(intern, "startDate", e.target.value)
+            }
+            disabled={disabled}
+            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+          />
+        </div>
+
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700">
+            Expected End Date
+          </label>
+
+          <input
+            type="date"
+            min={details.startDate || undefined}
+            value={details.expectedEndDate}
+            onChange={(e) =>
+              handleDetailsChange(
+                intern,
+                "expectedEndDate",
+                e.target.value
+              )
+            }
+            disabled={disabled}
+            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+          />
+        </div>
+      </div>
     );
   };
 
@@ -777,56 +847,83 @@ export default function InternManagement() {
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {filteredPendingInterns.map((intern) => (
-              <div
-                key={intern._id}
-                className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-3">
-                  <InternInfo intern={intern} />
+            {filteredPendingInterns.map((intern) => {
+              const details = getInternDetails(intern);
+              const isProcessing = actionId === intern._id;
 
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <CalendarDays size={14} />
-                    Registered{" "}
-                    {intern.createdAt
-                      ? new Date(intern.createdAt).toLocaleDateString()
-                      : "N/A"}
+              return (
+                <div
+                  key={intern._id}
+                  className="space-y-4 px-5 py-5"
+                >
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <InternInfo intern={intern} />
 
-                    <span className="rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-700">
-                      Pending Approval
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <CalendarDays size={14} />
+                      Registered{" "}
+                      {intern.createdAt
+                        ? new Date(intern.createdAt).toLocaleDateString()
+                        : "N/A"}
+
+                      <span className="rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-700">
+                        Pending Approval
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Admin assigned details */}
+                  <div className="space-y-3 rounded-xl border border-amber-100 bg-amber-50/30 p-4">
+                    <h3 className="text-sm font-semibold text-slate-700">
+                      Assign Internship Details
+                    </h3>
+
+                    <InternshipFields intern={intern} />
+
+                    <p className="text-xs text-slate-500">
+                      Department, Batch, Start Date and End Date must be
+                      assigned before approval.
+                    </p>
+
+                    {details.startDate &&
+                      details.expectedEndDate &&
+                      details.expectedEndDate <= details.startDate && (
+                        <p className="text-xs font-medium text-red-600">
+                          End Date must be after Start Date.
+                        </p>
+                      )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2 sm:justify-end">
+                    <button
+                      onClick={() =>
+                        handleRegistrationAction(intern._id, "approve")
+                      }
+                      disabled={isProcessing}
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {isProcessing ? (
+                        <LoaderCircle size={16} className="animate-spin" />
+                      ) : (
+                        <UserCheck size={16} />
+                      )}
+                      Approve
+                    </button>
+
+                    <button
+                      onClick={() =>
+                        handleRegistrationAction(intern._id, "reject")
+                      }
+                      disabled={isProcessing}
+                      className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <UserX size={16} />
+                      Reject
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() =>
-                      handleRegistrationAction(intern._id, "approve")
-                    }
-                    disabled={actionId === intern._id}
-                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    {actionId === intern._id ? (
-                      <LoaderCircle size={16} className="animate-spin" />
-                    ) : (
-                      <UserCheck size={16} />
-                    )}
-                    Approve
-                  </button>
-
-                  <button
-                    onClick={() =>
-                      handleRegistrationAction(intern._id, "reject")
-                    }
-                    disabled={actionId === intern._id}
-                    className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-                  >
-                    <UserX size={16} />
-                    Reject
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -857,21 +954,13 @@ export default function InternManagement() {
         ) : (
           <div className="divide-y divide-slate-100">
             {filteredInterns.map((intern) => {
-              const currentDate =
-                intern.editedStartDate !== undefined
-                  ? intern.editedStartDate
-                  : formatDateForInput(intern.startDate);
-
-              const currentEndDate =
-                intern.editedEndDate !== undefined
-                  ? intern.editedEndDate
-                  : formatDateForInput(intern.expectedEndDate);
-
               const isActive = intern.accountStatus === "Active";
-              const isDeactivated = intern.accountStatus === "Deactivated";
+              const isDeactivated =
+                intern.accountStatus === "Deactivated";
               const isSuspended = intern.accountStatus === "Suspended";
               const isProcessing = actionId === intern._id;
               const isSaving = savingId === intern._id;
+              const details = getInternDetails(intern);
 
               return (
                 <div
@@ -894,99 +983,54 @@ export default function InternManagement() {
                     </div>
                   </div>
 
-                  {/* Internship Dates */}
-                  <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-4 lg:grid-cols-2">
-                    {/* Start Date */}
-                    <div className="space-y-3">
-                      <div>
-                        <label className="mb-2 block text-sm font-medium text-slate-700">
-                          Internship Start Date
-                        </label>
+                  {/* Internship Details */}
+                  <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
+                    <h3 className="font-semibold text-slate-700">
+                      Internship Details
+                    </h3>
 
-                        <input
-                          type="date"
-                          value={currentDate}
-                          max={formatDateForInput(new Date())}
-                          onChange={(e) =>
-                            handleStartDateChange(intern._id, e.target.value)
-                          }
-                          disabled={!isActive || isSaving}
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
-                        />
+                    <InternshipFields
+                      intern={intern}
+                      disabled={!isActive || isSaving}
+                    />
 
-                        <p className="mt-1 text-xs text-slate-400">
-                          {intern.startDate
-                            ? `Saved date: ${formatDateForInput(intern.startDate)}`
-                            : "No start date saved yet."}
-                        </p>
-                      </div>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-sm text-slate-500">
+                        Calculated Duration:{" "}
+                        <strong className="text-violet-700">
+                          {intern.internshipDuration || "Not calculated"}
+                        </strong>
+                      </p>
 
                       <button
-                        onClick={() => saveStartDate(intern)}
-                        disabled={!currentDate || isSaving || !isActive}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        onClick={() => handleSaveDetails(intern)}
+                        disabled={!isActive || isSaving}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isSaving ? (
                           <>
-                            <LoaderCircle size={16} className="animate-spin" />
+                            <LoaderCircle
+                              size={16}
+                              className="animate-spin"
+                            />
                             Saving...
                           </>
                         ) : (
                           <>
                             <Save size={16} />
-                            Save Start Date
+                            Save Internship Details
                           </>
                         )}
                       </button>
                     </div>
 
-                    {/* Expected End Date */}
-                    <div className="space-y-3">
-                      <div>
-                        <label className="mb-2 block text-sm font-medium text-slate-700">
-                          Expected Internship End Date
-                        </label>
-
-                        <input
-                          type="date"
-                          value={currentEndDate}
-                          min={
-                            currentDate ||
-                            formatDateForInput(intern.startDate) ||
-                            undefined
-                          }
-                          onChange={(e) =>
-                            handleEndDateChange(intern._id, e.target.value)
-                          }
-                          disabled={!isActive || isSaving}
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
-                        />
-
-                        <p className="mt-1 text-xs text-slate-400">
-                          {intern.expectedEndDate
-                            ? `Saved date: ${formatDateForInput(intern.expectedEndDate)}`
-                            : "No expected end date saved yet."}
+                    {details.startDate &&
+                      details.expectedEndDate &&
+                      details.expectedEndDate <= details.startDate && (
+                        <p className="text-xs font-medium text-red-600">
+                          End Date must be after Start Date.
                         </p>
-                      </div>
-
-                      <button
-                        onClick={() => saveEndDate(intern)}
-                        disabled={!currentEndDate || isSaving || !isActive}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {isSaving ? (
-                          <>
-                            <LoaderCircle size={16} className="animate-spin" />
-                            Saving...
-                          </>
-                        ) : (
-                          <>
-                            <Save size={16} />
-                            Save End Date
-                          </>
-                        )}
-                      </button>
-                    </div>
+                      )}
                   </div>
 
                   {/* Account Status Actions */}
@@ -1011,7 +1055,10 @@ export default function InternManagement() {
                           }`}
                         >
                           {isProcessing ? (
-                            <LoaderCircle size={16} className="animate-spin" />
+                            <LoaderCircle
+                              size={16}
+                              className="animate-spin"
+                            />
                           ) : (
                             <Power size={16} />
                           )}
@@ -1035,7 +1082,10 @@ export default function InternManagement() {
                           }`}
                         >
                           {isProcessing ? (
-                            <LoaderCircle size={16} className="animate-spin" />
+                            <LoaderCircle
+                              size={16}
+                              className="animate-spin"
+                            />
                           ) : isSuspended ? (
                             <ShieldCheck size={16} />
                           ) : (

@@ -4,6 +4,28 @@ const TrialReview = require("../models/TrialReview");
 const Attendance = require("../models/Attendance");
 const DailyReport = require("../models/DailyReport");
 
+// Calculate internship duration in calendar days (inclusive)
+const calculateInternshipDuration = (startDate, endDate) => {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+
+  const startUTC = Date.UTC(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate()
+  );
+
+  const endUTC = Date.UTC(
+    end.getFullYear(),
+    end.getMonth(),
+    end.getDate()
+  );
+
+  const totalDays =
+    Math.floor((endUTC - startUTC) / (1000 * 60 * 60 * 24)) + 1;
+
+  return `${totalDays} days`;
+};
 // Get all pending intern registrations
 const getPendingInterns = async (req, res) => {
   try {
@@ -120,6 +142,7 @@ const getAllInterns = async (req, res) => {
 };
 
 // Approve intern registration
+// Approve intern registration
 const approveIntern = async (req, res) => {
   try {
     const intern = await User.findById(req.params.id);
@@ -138,12 +161,49 @@ const approveIntern = async (req, res) => {
       });
     }
 
+    if (
+      !intern.department ||
+      !intern.startDate ||
+      !intern.expectedEndDate
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Please assign Department, Start Date and End Date before approving this intern",
+      });
+    }
+
+    if (
+      new Date(intern.expectedEndDate) <=
+      new Date(intern.startDate)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "End Date must be after Start Date",
+      });
+    }
+
+    intern.internshipDuration = calculateInternshipDuration(
+      intern.startDate,
+      intern.expectedEndDate
+    );
+
     intern.accountStatus = "Active";
+
     await intern.save();
 
     return res.status(200).json({
       success: true,
       message: "Intern approved successfully",
+      intern: {
+        _id: intern._id,
+        fullName: intern.fullName,
+        department: intern.department,
+        startDate: intern.startDate,
+        expectedEndDate: intern.expectedEndDate,
+        internshipDuration: intern.internshipDuration,
+        accountStatus: intern.accountStatus,
+      },
     });
   } catch (error) {
     console.error("APPROVE INTERN ERROR:", error);
@@ -885,9 +945,50 @@ try {
 };
 
 // Update Intern Department and Batch
+// Update Intern Department, Batch and Internship Dates
 const updateInternDetails = async (req, res) => {
   try {
-    const { department, batch } = req.body;
+    const {
+      department,
+      batch,
+      startDate,
+      expectedEndDate,
+    } = req.body;
+
+    if (
+      typeof department !== "string" ||
+      !department.trim() ||
+      typeof batch !== "string" ||
+      !batch.trim() ||
+      !startDate ||
+      !expectedEndDate
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Department, Batch, Start Date and End Date are required",
+      });
+    }
+
+    const parsedStartDate = new Date(startDate);
+    const parsedEndDate = new Date(expectedEndDate);
+
+    if (
+      Number.isNaN(parsedStartDate.getTime()) ||
+      Number.isNaN(parsedEndDate.getTime())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide valid internship dates",
+      });
+    }
+
+    if (parsedEndDate <= parsedStartDate) {
+      return res.status(400).json({
+        success: false,
+        message: "End Date must be after Start Date",
+      });
+    }
 
     const intern = await User.findById(req.params.id);
 
@@ -898,27 +999,89 @@ const updateInternDetails = async (req, res) => {
       });
     }
 
+    // Do not allow changing dates after a final trial decision
+    const trialReview = await TrialReview.findOne({
+      internId: intern._id,
+    });
+
+    const startDateChanged =
+      !intern.startDate ||
+      new Date(intern.startDate).getTime() !==
+        parsedStartDate.getTime();
+
     if (
-      typeof department !== "string" ||
-      !department.trim() ||
-      typeof batch !== "string" ||
-      !batch.trim()
+      startDateChanged &&
+      trialReview &&
+      trialReview.decision !== "Pending"
     ) {
       return res.status(400).json({
         success: false,
-        message: "Department and batch are required",
+        message:
+          "Trial has already been reviewed. Start date cannot be changed.",
       });
     }
 
+    if (
+      intern.completionApproved &&
+      intern.completionDate &&
+      parsedStartDate > new Date(intern.completionDate)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Start Date cannot be after completion date",
+      });
+    }
+
+    const trialEndDate = new Date(parsedStartDate);
+    trialEndDate.setDate(trialEndDate.getDate() + 2);
+
     intern.department = department.trim();
     intern.batch = batch.trim();
+    intern.startDate = parsedStartDate;
+    intern.expectedEndDate = parsedEndDate;
+
+    intern.internshipDuration = calculateInternshipDuration(
+      parsedStartDate,
+      parsedEndDate
+    );
+
+    // Preserve the existing 3-day trial workflow
+    if (startDateChanged) {
+      intern.trialStatus = "In Progress";
+    }
 
     await intern.save();
 
+    if (startDateChanged) {
+      if (!trialReview) {
+        await TrialReview.create({
+          internId: intern._id,
+          trialStartDate: parsedStartDate,
+          trialEndDate,
+          decision: "Pending",
+        });
+      } else {
+        trialReview.trialStartDate = parsedStartDate;
+        trialReview.trialEndDate = trialEndDate;
+        trialReview.dayReviews = [];
+
+        await trialReview.save();
+      }
+    }
+
     return res.status(200).json({
       success: true,
-      message: "Intern department and batch updated successfully",
-      intern,
+      message: "Intern details and internship dates updated successfully",
+      intern: {
+        _id: intern._id,
+        fullName: intern.fullName,
+        department: intern.department,
+        batch: intern.batch,
+        startDate: intern.startDate,
+        expectedEndDate: intern.expectedEndDate,
+        internshipDuration: intern.internshipDuration,
+        trialStatus: intern.trialStatus,
+      },
     });
   } catch (error) {
     console.error("UPDATE INTERN DETAILS ERROR:", error);
