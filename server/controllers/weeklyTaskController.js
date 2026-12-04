@@ -1,12 +1,59 @@
 
+const mongoose = require("mongoose");
+
 const Notification = require("../models/Notification");
 const WeeklyTask = require("../models/WeeklyTask");
 const User = require("../models/User");
 
+// Allowed values must match WeeklyTask model enum
+const VALID_REQUIREMENT_TYPES = [
+  "githubUrl",
+  "liveProjectUrl",
+  "fridayVideo",
+  "linkedinPost",
+  "linkedinScreenshot",
+  "custom",
+];
+
+// Convert frontend labels and old values into schema enum values
+const normalizeRequirementType = (value) => {
+  if (!value) return "custom";
+
+  const normalized = String(value)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]/g, "");
+
+  const requirementTypeMap = {
+    assignment: "custom",
+    custom: "custom",
+
+    github: "githubUrl",
+    githuburl: "githubUrl",
+    githublink: "githubUrl",
+
+    liveproject: "liveProjectUrl",
+    liveprojecturl: "liveProjectUrl",
+
+    fridayvideo: "fridayVideo",
+    video: "fridayVideo",
+
+    linkedinpost: "linkedinPost",
+    linkedin: "linkedinPost",
+
+    linkedinscreenshot: "linkedinScreenshot",
+    screenshot: "linkedinScreenshot",
+  };
+
+  const result = requirementTypeMap[normalized] || "custom";
+
+  return VALID_REQUIREMENT_TYPES.includes(result)
+    ? result
+    : "custom";
+};
+
+
 // Admin: Create weekly task
-const mongoose = require("mongoose");
-
-
 const createWeeklyTask = async (req, res) => {
   try {
     const {
@@ -42,7 +89,7 @@ const createWeeklyTask = async (req, res) => {
       });
     }
 
-    // 2. Required field validation
+    // 2. Required fields
     if (
       !title?.trim() ||
       !weekLabel?.trim() ||
@@ -141,15 +188,25 @@ const createWeeklyTask = async (req, res) => {
       });
     }
 
-    // 8. Weekly requirement validation
+    // 8. Normalize weekly requirement types
+    const normalizedWeeklyRequirements = weeklyRequirements.map(
+      (item) => ({
+        ...item,
+        requirementType: normalizeRequirementType(
+          item?.requirementType
+        ),
+      })
+    );
+
+    // Validate weekly requirements
     if (
-      weeklyRequirements.some(
-        (item) => !item?.title?.trim() || !item?.requirementType
+      normalizedWeeklyRequirements.some(
+        (item) => !item?.title?.trim()
       )
     ) {
       return res.status(400).json({
         success: false,
-        message: "Please provide valid weekly requirements.",
+        message: "Please provide a title for every weekly requirement.",
       });
     }
 
@@ -247,7 +304,7 @@ const createWeeklyTask = async (req, res) => {
       targetBatches,
       assignedTo: internIds,
       dailyTasks,
-      weeklyRequirements,
+      weeklyRequirements: normalizedWeeklyRequirements,
       evaluationCriteria,
       completionCriteria: completionCriteria || "",
       reviewerNotes: reviewerNotes || "",
@@ -289,7 +346,7 @@ const createWeeklyTask = async (req, res) => {
   } catch (error) {
     console.error("Create Weekly Task Error:", error);
 
-    // MongoDB validation errors
+    // Mongoose validation errors
     if (error.name === "ValidationError") {
       return res.status(400).json({
         success: false,
@@ -324,20 +381,33 @@ const getAllWeeklyTasks = async (req, res) => {
       .populate("createdBy", "fullName email")
       .sort({ createdAt: -1 });
 
-    return res.status(200).json({ tasks });
+    return res.status(200).json({
+      success: true,
+      tasks,
+    });
+
   } catch (error) {
     console.error("Get All Weekly Tasks Error:", error);
 
     return res.status(500).json({
+      success: false,
       message: "Server error while fetching weekly tasks.",
     });
   }
 };
 
+
 // Intern: Get assigned weekly tasks
 const getMyWeeklyTasks = async (req, res) => {
   try {
-    const internId = req.user.id || req.user._id;
+    const internId = req.user?._id || req.user?.id;
+
+    if (!internId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized.",
+      });
+    }
 
     const tasks = await WeeklyTask.find({
       assignedTo: internId,
@@ -346,15 +416,21 @@ const getMyWeeklyTasks = async (req, res) => {
       .sort({ startDate: -1 })
       .lean();
 
-    return res.status(200).json({ tasks });
+    return res.status(200).json({
+      success: true,
+      tasks,
+    });
+
   } catch (error) {
     console.error("Get My Weekly Tasks Error:", error);
 
     return res.status(500).json({
+      success: false,
       message: "Server error while fetching your weekly tasks.",
     });
   }
 };
+
 
 module.exports = {
   createWeeklyTask,
