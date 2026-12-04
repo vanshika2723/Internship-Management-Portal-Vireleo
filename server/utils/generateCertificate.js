@@ -67,7 +67,9 @@ const generateCertificate = async (certificate) => {
     // ---------- VERIFICATION URL ----------
     const frontendUrl = (
       process.env.FRONTEND_URL || "http://localhost:5173"
+      
     ).replace(/\/+$/, "");
+    
 
     const verificationUrl =
       `${frontendUrl}/verify-certificate/${encodeURIComponent(
