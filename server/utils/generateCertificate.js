@@ -369,6 +369,7 @@ const generateCertificate = async (certificate) => {
     const signX = width / 2 - 90;
     const signY = footerY + 47;
 
+    // Signature line
     doc
       .moveTo(signX, signY)
       .lineTo(signX + 180, signY)
@@ -376,22 +377,40 @@ const generateCertificate = async (certificate) => {
       .strokeColor(COLORS.grey)
       .stroke();
 
-    // Personal name removed
+    // VIRELEO signature-style wordmark
     doc
       .fillColor(COLORS.orange)
-      .font("Helvetica-Bold")
-      .fontSize(10)
-      .text("VIRELEO", signX - 5, signY + 6, {
+      .font("Times-Italic")
+      .fontSize(24)
+      .text("Vireleo", signX - 5, signY - 25, {
+        width: 190,
+        align: "center",
+        lineBreak: false,
+      });
+
+    // Decorative underline
+    doc
+      .moveTo(signX + 55, signY - 3)
+      .lineTo(signX + 125, signY - 3)
+      .lineWidth(1)
+      .strokeColor(COLORS.orange)
+      .stroke();
+
+    doc
+      .fillColor(COLORS.grey)
+      .font("Helvetica")
+      .fontSize(8)
+      .text("Authorized Signatory", signX - 5, signY + 6, {
         width: 190,
         align: "center",
         lineBreak: false,
       });
 
     doc
-      .fillColor(COLORS.grey)
-      .font("Helvetica")
-      .fontSize(8)
-      .text("Authorized Signatory", signX - 5, signY + 23, {
+      .fillColor(COLORS.black)
+      .font("Helvetica-Bold")
+      .fontSize(7)
+      .text("VIRELEO", signX - 5, signY + 19, {
         width: 190,
         align: "center",
         lineBreak: false,
@@ -439,7 +458,6 @@ const generateCertificate = async (certificate) => {
     doc.end();
 
     return await pdfPromise;
-
   } catch (error) {
     console.error("Certificate PDF generation error:", error);
 
