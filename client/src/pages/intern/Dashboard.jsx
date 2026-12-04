@@ -44,7 +44,8 @@ export default function Dashboard() {
   const [submissions, setSubmissions] = useState([]);
   const [attendanceData, setAttendanceData] = useState([]);
   const [weeklyProgress, setWeeklyProgress] = useState([]);
-
+const [internshipPolicy, setInternshipPolicy] = useState(null);
+const [policyLoading, setPolicyLoading] = useState(true);
   const [notifications, setNotifications] = useState([]);
   const [notificationLoading, setNotificationLoading] = useState(true);
   const [notificationError, setNotificationError] = useState("");
@@ -171,7 +172,10 @@ export default function Dashboard() {
         // PERFORMANCE REVIEWS
         if (performanceResponse?.ok) {
           const performanceData = await performanceResponse.json();
-
+console.log(
+  "LATEST REVIEW DETAILS:",
+  JSON.stringify(performanceData.reviews?.[0], null, 2)
+);
           setPerformanceReviews(performanceData.reviews || []);
           setPerformanceError("");
         } else if (performanceResponse) {
@@ -201,7 +205,41 @@ export default function Dashboard() {
 
     fetchDashboardData();
   }, []);
+useEffect(() => {
+  const fetchInternshipPolicy = async () => {
+    const token = localStorage.getItem("vimp_token");
 
+    try {
+      const response = await fetch(`${API_URL}/settings`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      const data = await response.json();
+
+      console.log("Settings API Status:", response.status);
+      console.log("Settings API Response:", data);
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to load settings");
+      }
+
+      const settings = data.settings || data;
+      console.log("Internship Policy:", settings.internshipPolicy);
+
+      setInternshipPolicy(settings.internshipPolicy || null);
+    } catch (error) {
+      console.error("Internship Policy Error:", error);
+    } finally {
+      setPolicyLoading(false);
+    }
+  };
+
+  fetchInternshipPolicy();
+}, []);
   // MARK SINGLE NOTIFICATION AS READ
   const handleMarkAsRead = async (id) => {
     const token = localStorage.getItem("vimp_token");
@@ -414,7 +452,14 @@ export default function Dashboard() {
           ((performanceAverage / 5) * 100)
       )
     : 0;
+// DETAILED PERFORMANCE METRICS
+const reviewMetrics = latestReview?.performanceMetrics || {};
 
+const attendanceMetrics = reviewMetrics.attendance || {};
+const taskMetrics = reviewMetrics.tasks || {};
+const dailyReportMetrics = reviewMetrics.dailyReports || {};
+const weeklyMetrics = reviewMetrics.weeklyProgress || {};
+const excludedDays = reviewMetrics.excludedDays || {};
   // DASHBOARD STATS
   const stats = [
     {
@@ -493,21 +538,6 @@ export default function Dashboard() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <CircleUserRound size={20} />
-            </div>
-
-            <div>
-              <p className="text-sm font-semibold text-slate-800">
-                {user.fullName || "Intern"}
-              </p>
-
-              <p className="text-xs text-slate-500">
-                {user.role || "Intern"}
-              </p>
-            </div>
-          </div>
         </div>
 
         {/* INTERNSHIP BANNER */}
@@ -800,7 +830,111 @@ export default function Dashboard() {
                   </p>
                 </div>
               </div>
+{/* PERFORMANCE METRICS */}
+<div className="mt-5">
+  <h4 className="mb-3 text-sm font-semibold text-slate-800">
+    Performance Metrics
+  </h4>
 
+  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+
+    {/* ATTENDANCE PERFORMANCE */}
+    <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+      <p className="text-sm font-semibold text-blue-800">
+        Attendance Performance
+      </p>
+
+      <h4 className="mt-2 text-2xl font-bold text-blue-900">
+        {attendanceMetrics.attendancePercentage != null
+          ? `${Number(attendanceMetrics.attendancePercentage).toFixed(1)}%`
+          : "—"}
+      </h4>
+
+      <p className="mt-1 text-xs text-blue-700">
+        {attendanceMetrics.presentDays ?? 0} /{" "}
+        {attendanceMetrics.expectedWorkingDays ?? 0} present days
+      </p>
+
+      <p className="mt-1 text-xs text-slate-500">
+        Late: {attendanceMetrics.lateDays ?? 0} days
+      </p>
+    </div>
+
+    {/* TASK COMPLETION */}
+    <div className="rounded-xl border border-violet-100 bg-violet-50/50 p-4">
+      <p className="text-sm font-semibold text-violet-800">
+        Task Completion Performance
+      </p>
+
+      <h4 className="mt-2 text-2xl font-bold text-violet-900">
+        {taskMetrics.completionPercentage != null
+          ? `${Number(taskMetrics.completionPercentage).toFixed(1)}%`
+          : "—"}
+      </h4>
+
+      <p className="mt-1 text-xs text-violet-700">
+        {taskMetrics.acceptedTasks ?? 0} /{" "}
+        {taskMetrics.mandatoryTasks ?? 0} accepted tasks
+      </p>
+
+      <p className="mt-1 text-xs text-slate-500">
+        On time: {taskMetrics.acceptedOnTime ?? 0}
+      </p>
+    </div>
+
+    {/* DAILY REPORT PERFORMANCE */}
+    <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+      <p className="text-sm font-semibold text-emerald-800">
+        Daily Report Performance
+      </p>
+
+      <h4 className="mt-2 text-2xl font-bold text-emerald-900">
+        {dailyReportMetrics.submissionPercentage != null
+          ? `${Number(dailyReportMetrics.submissionPercentage).toFixed(1)}%`
+          : "—"}
+      </h4>
+
+      <p className="mt-1 text-xs text-emerald-700">
+        {dailyReportMetrics.submittedReports ?? 0} /{" "}
+        {dailyReportMetrics.expectedReports ?? 0} submitted
+      </p>
+
+      <p className="mt-1 text-xs text-slate-500">
+        Accepted: {dailyReportMetrics.acceptedReports ?? 0}
+      </p>
+    </div>
+
+    {/* WEEKLY PROGRESS */}
+    <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-4">
+      <p className="text-sm font-semibold text-amber-800">
+        Weekly Progress Performance
+      </p>
+
+      <h4 className="mt-2 text-2xl font-bold text-amber-900">
+        {weeklyMetrics.weeklyProgressPercentage != null
+          ? `${Number(weeklyMetrics.weeklyProgressPercentage).toFixed(1)}%`
+          : "—"}
+      </h4>
+
+      <p className="mt-1 text-xs text-amber-700">
+        {weeklyMetrics.countedWeeks ?? 0} /{" "}
+        {weeklyMetrics.totalWeeks ?? 0} weeks counted
+      </p>
+
+      <p className="mt-1 text-xs text-slate-500">
+        Pending: {weeklyMetrics.pendingWeeks ?? 0} weeks
+      </p>
+    </div>
+
+  </div>
+
+  {/* EXCLUDED DAYS */}
+  <p className="mt-3 text-xs text-slate-500">
+    Excluded from attendance:{" "}
+    {excludedDays.approvedLeaveDays ?? 0} approved leave days and{" "}
+    {excludedDays.holidays ?? 0} holidays.
+  </p>
+</div>
               {/* CRITERIA SCORES */}
               <div className="mt-5">
                 <h4 className="mb-3 text-sm font-semibold text-slate-800">
@@ -891,7 +1025,56 @@ export default function Dashboard() {
             </>
           )}
         </div>
+{/* INTERNSHIP POLICY */}
+<div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+  <div className="flex items-center gap-3">
+    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+      <FileCheck size={23} />
+    </div>
 
+    <div>
+      <h3 className="text-lg font-semibold text-slate-900">
+        Internship Policy
+      </h3>
+      <p className="mt-1 text-sm text-slate-500">
+        Official internship guidelines and information
+      </p>
+    </div>
+  </div>
+
+  {policyLoading ? (
+    <p className="mt-4 text-sm text-slate-500">
+      Loading internship policy...
+    </p>
+  ) : internshipPolicy?.policyTitle || internshipPolicy?.policyContent ? (
+    <div className="mt-4 rounded-xl bg-slate-50 p-4">
+      <h4 className="text-base font-semibold text-slate-800">
+        {internshipPolicy.policyTitle || "Internship Policy"}
+      </h4>
+
+      <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-600">
+        {internshipPolicy.policyContent}
+      </p>
+
+      {internshipPolicy.policyDocumentUrl && (
+        <a
+          href={internshipPolicy.policyDocumentUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-700"
+        >
+          <FileCheck size={16} />
+          View Policy Document
+          <ArrowRight size={16} />
+        </a>
+      )}
+    </div>
+  ) : (
+    <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
+      Internship policy has not been published yet.
+    </p>
+  )}
+</div>
         {/* TRIAL STATUS */}
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">

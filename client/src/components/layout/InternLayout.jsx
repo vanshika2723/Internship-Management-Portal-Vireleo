@@ -1,4 +1,4 @@
-
+import NotificationBell from "../../components/NotificationBell";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, Outlet } from "react-router-dom";
 import {
@@ -16,6 +16,7 @@ import {
   GraduationCap,
   ChevronRight,
   Award,
+  
   FileText,
 } from "lucide-react";
 
@@ -47,6 +48,11 @@ export default function InternLayout() {
   label: "My Offer Letter",
   path: "/intern/offer-letter",
   icon: FileText,
+},
+{
+  label: "Learning Resources",
+  path: "/intern/learning-resources",
+  icon: BookOpen,
 },
   ];
 
@@ -160,10 +166,7 @@ export default function InternLayout() {
           </div>
 
           <div className="flex items-center gap-4">
-            <button className="relative p-2 text-slate-500 hover:bg-slate-100 rounded-xl">
-              <Bell size={20} />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500" />
-            </button>
+            <NotificationBell />
 
             <div className="flex items-center gap-3 pl-3 border-l border-slate-200">
               <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-semibold text-sm">

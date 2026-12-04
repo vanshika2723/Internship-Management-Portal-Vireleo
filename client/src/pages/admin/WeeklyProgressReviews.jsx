@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   ClipboardList,
@@ -13,7 +13,17 @@ import {
   ExternalLink,
   Clock,
   ShieldCheck,
+  Search,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Filter,
+  TrendingUp,
 } from "lucide-react";
+
+import * as XLSX from "xlsx";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -26,6 +36,12 @@ export default function WeeklyProgressReviews() {
   const [decision, setDecision] = useState("Approved");
   const [feedback, setFeedback] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // Report filters
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
 
   const token = localStorage.getItem("vimp_token");
 
@@ -84,10 +100,7 @@ export default function WeeklyProgressReviews() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            decision,
-            feedback,
-          }),
+          body: JSON.stringify({ decision, feedback }),
         }
       );
 
@@ -110,6 +123,217 @@ export default function WeeklyProgressReviews() {
     }
   };
 
+  // Filter weekly reports
+  const filteredProgress = useMemo(() => {
+    return progressList.filter((item) => {
+      const intern = item.intern || {};
+      const weeklyTask = item.weeklyTask || {};
+
+      const searchText = search.toLowerCase();
+
+      const matchesSearch =
+        (intern.fullName || "").toLowerCase().includes(searchText) ||
+        (intern.email || "").toLowerCase().includes(searchText) ||
+        (weeklyTask.title || "").toLowerCase().includes(searchText) ||
+        (weeklyTask.weekLabel || "").toLowerCase().includes(searchText);
+
+      const matchesStatus =
+        statusFilter === "All" || item.status === statusFilter;
+
+      const submittedDate = item.submittedAt
+        ? new Date(item.submittedAt)
+        : null;
+
+      const matchesStartDate =
+        !startDate ||
+        (submittedDate && submittedDate >= new Date(`${startDate}T00:00:00`));
+
+      const matchesEndDate =
+        !endDate ||
+        (submittedDate && submittedDate <= new Date(`${endDate}T23:59:59`));
+
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        matchesStartDate &&
+        matchesEndDate
+      );
+    });
+  }, [progressList, search, statusFilter, startDate, endDate]);
+
+  // Report statistics
+  const totalSubmissions = filteredProgress.length;
+
+  const pendingCount = filteredProgress.filter(
+    (item) => item.status === "Pending Review"
+  ).length;
+
+  const countedCount = filteredProgress.filter(
+    (item) => item.isCounted
+  ).length;
+
+  const rejectedCount = filteredProgress.filter(
+    (item) => item.status === "Rejected"
+  ).length;
+
+  const revisionCount = filteredProgress.filter(
+    (item) => item.status === "Needs Revision"
+  ).length;
+
+  const approvedCount = filteredProgress.filter(
+    (item) =>
+      item.status === "Approved / Counted" ||
+      (item.isCounted && item.status !== "Rejected")
+  ).length;
+
+  const totalDeliverables = filteredProgress.reduce(
+    (total, item) => total + (item.submittedRequirements?.length || 0),
+    0
+  );
+
+  const totalMissingItems = filteredProgress.reduce(
+    (total, item) => total + (item.missingItems?.length || 0),
+    0
+  );
+
+  const completionRate =
+    totalSubmissions > 0
+      ? Math.round((countedCount / totalSubmissions) * 100)
+      : 0;
+
+  const getExportData = () => {
+    return filteredProgress.map((item) => ({
+      Intern: item.intern?.fullName || "Unknown Intern",
+      Email: item.intern?.email || "N/A",
+      "Week Label": item.weeklyTask?.weekLabel || "N/A",
+      "Weekly Task": item.weeklyTask?.title || "N/A",
+      "Start Date": item.weeklyTask?.startDate
+        ? new Date(item.weeklyTask.startDate).toLocaleDateString("en-IN")
+        : "N/A",
+      "End Date": item.weeklyTask?.endDate
+        ? new Date(item.weeklyTask.endDate).toLocaleDateString("en-IN")
+        : "N/A",
+      "Submitted Date": item.submittedAt
+        ? new Date(item.submittedAt).toLocaleDateString("en-IN")
+        : "N/A",
+      Status: item.status || "N/A",
+      "Week Counted": item.isCounted ? "Yes" : "No",
+      "Submitted Deliverables": item.submittedRequirements?.length || 0,
+      "Missing Items": item.missingItems?.length || 0,
+      "Admin Feedback": item.adminFeedback || "N/A",
+    }));
+  };
+
+  const downloadCSV = () => {
+    const rows = getExportData();
+
+    if (!rows.length) {
+      setError("No weekly reports available to export.");
+      return;
+    }
+
+    const headers = Object.keys(rows[0]);
+
+    const csvContent = [
+      headers.join(","),
+      ...rows.map((row) =>
+        headers
+          .map((header) => `"${String(row[header]).replace(/"/g, '""')}"`)
+          .join(",")
+      ),
+    ].join("\n");
+
+    const blob = new Blob(["\uFEFF" + csvContent], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "weekly-progress-reports.csv";
+    link.click();
+
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadExcel = () => {
+    const rows = getExportData();
+
+    if (!rows.length) {
+      setError("No weekly reports available to export.");
+      return;
+    }
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      "Weekly Progress"
+    );
+
+    XLSX.writeFile(workbook, "weekly-progress-reports.xlsx");
+  };
+
+  const downloadPDF = () => {
+    const rows = getExportData();
+
+    if (!rows.length) {
+      setError("No weekly reports available to export.");
+      return;
+    }
+
+    const doc = new jsPDF("landscape");
+
+    doc.setFontSize(18);
+    doc.text("Weekly Progress Reports", 14, 15);
+
+    doc.setFontSize(10);
+    doc.text(
+      `Total: ${totalSubmissions} | Approved: ${approvedCount} | Pending: ${pendingCount} | Counted: ${countedCount}`,
+      14,
+      23
+    );
+
+    autoTable(doc, {
+      startY: 30,
+      head: [
+        [
+          "Intern",
+          "Week",
+          "Task",
+          "Submitted",
+          "Status",
+          "Deliverables",
+          "Missing",
+          "Counted",
+        ],
+      ],
+      body: rows.map((row) => [
+        row.Intern,
+        row["Week Label"],
+        row["Weekly Task"],
+        row["Submitted Date"],
+        row.Status,
+        row["Submitted Deliverables"],
+        row["Missing Items"],
+        row["Week Counted"],
+      ]),
+      styles: {
+        fontSize: 7,
+        cellPadding: 3,
+        overflow: "linebreak",
+      },
+      headStyles: {
+        fillColor: [109, 40, 217],
+      },
+    });
+
+    doc.save("weekly-progress-reports.pdf");
+  };
+
   const getStatusStyle = (status) => {
     switch (status) {
       case "Approved / Counted":
@@ -126,14 +350,6 @@ export default function WeeklyProgressReviews() {
         return "bg-slate-100 text-slate-600";
     }
   };
-
-  const pendingCount = progressList.filter(
-    (item) => item.status === "Pending Review"
-  ).length;
-
-  const countedCount = progressList.filter(
-    (item) => item.isCounted
-  ).length;
 
   const renderRequirements = (requirements) => {
     if (!requirements?.length) {
@@ -171,34 +387,66 @@ export default function WeeklyProgressReviews() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 md:p-8">
-      <div className="mx-auto max-w-7xl">
-        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="min-h-screen w-full bg-slate-50 px-3 py-5 sm:px-4 lg:px-5">
+      <div className="w-full max-w-none">
+
+        {/* Header */}
+        <div className="mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <p className="mb-2 text-sm font-medium text-violet-600">
               Admin Workspace
             </p>
 
             <h1 className="text-3xl font-bold text-slate-900">
-              Weekly Progress Reviews
+              Weekly Progress Reports
             </h1>
 
             <p className="mt-2 text-sm text-slate-500">
-              Review intern deliverables and approve completed weeks.
+              Monitor intern weekly submissions, review status and deliverables.
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={fetchProgress}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw size={17} />
-            Refresh
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={downloadCSV}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            >
+              <Download size={16} />
+              CSV
+            </button>
+
+            <button
+              type="button"
+              onClick={downloadExcel}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-emerald-700 shadow-sm hover:bg-emerald-50"
+            >
+              <FileSpreadsheet size={16} />
+              Excel
+            </button>
+
+            <button
+              type="button"
+              onClick={downloadPDF}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-red-600 shadow-sm hover:bg-red-50"
+            >
+              <FileText size={16} />
+              PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={fetchProgress}
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw size={17} />
+              Refresh
+            </button>
+          </div>
         </div>
 
+        {/* Messages */}
         {success && (
           <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-700">
             <CheckCircle size={20} />
@@ -209,11 +457,13 @@ export default function WeeklyProgressReviews() {
         {error && (
           <div className="mb-5 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
             <AlertCircle size={20} />
-            {error}
+            <span className="flex-1">{error}</span>
+            <button onClick={() => setError("")}>×</button>
           </div>
         )}
 
-        <div className="mb-8 grid gap-4 sm:grid-cols-3">
+        {/* Report Statistics */}
+        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-violet-100 p-3 text-violet-600">
@@ -222,7 +472,7 @@ export default function WeeklyProgressReviews() {
               <div>
                 <p className="text-sm text-slate-500">Total Submissions</p>
                 <h2 className="text-2xl font-bold text-slate-900">
-                  {progressList.length}
+                  {totalSubmissions}
                 </h2>
               </div>
             </div>
@@ -255,8 +505,143 @@ export default function WeeklyProgressReviews() {
               </div>
             </div>
           </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-orange-100 p-3 text-orange-600">
+                <TrendingUp size={22} />
+              </div>
+              <div>
+                <p className="text-sm text-slate-500">Counted Rate</p>
+                <h2 className="text-2xl font-bold text-slate-900">
+                  {completionRate}%
+                </h2>
+              </div>
+            </div>
+          </div>
         </div>
 
+        {/* Additional Statistics */}
+        <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {[
+            { label: "Approved", value: approvedCount, color: "text-emerald-600" },
+            { label: "Rejected", value: rejectedCount, color: "text-red-600" },
+            { label: "Needs Revision", value: revisionCount, color: "text-orange-600" },
+            { label: "Missing Items", value: totalMissingItems, color: "text-amber-600" },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-xl border border-slate-200 bg-white p-4"
+            >
+              <p className="text-sm text-slate-500">{stat.label}</p>
+              <p className={`mt-1 text-2xl font-bold ${stat.color}`}>
+                {stat.value}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Filters */}
+        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <Filter size={19} className="text-violet-600" />
+            <h2 className="font-semibold text-slate-800">
+              Weekly Report Filters
+            </h2>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="relative">
+              <Search
+                size={18}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search intern or weekly task..."
+                className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-3 text-sm outline-none focus:border-violet-500"
+              />
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-violet-500"
+            >
+              <option value="All">All Statuses</option>
+              <option value="Pending Review">Pending Review</option>
+              <option value="Approved / Counted">Approved / Counted</option>
+              <option value="Rejected">Rejected</option>
+              <option value="Needs Revision">Needs Revision</option>
+              <option value="Incomplete">Incomplete</option>
+            </select>
+
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-violet-500"
+              aria-label="Start date"
+            />
+
+            <input
+              type="date"
+              value={endDate}
+              min={startDate || undefined}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-violet-500"
+              aria-label="End date"
+            />
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-500">
+              Showing <strong>{filteredProgress.length}</strong> of{" "}
+              <strong>{progressList.length}</strong> submissions
+            </p>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setStatusFilter("All");
+                setStartDate("");
+                setEndDate("");
+              }}
+              className="text-sm font-semibold text-violet-600 hover:text-violet-800"
+            >
+              Clear Filters
+            </button>
+          </div>
+        </div>
+
+        {/* Deliverables Summary */}
+        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="mb-2 font-semibold text-slate-800">
+            Deliverables Summary
+          </h2>
+          <p className="text-sm text-slate-500">
+            Total submitted deliverables in the filtered reports
+          </p>
+          <div className="mt-4 flex flex-wrap gap-8">
+            <div>
+              <p className="text-2xl font-bold text-violet-600">
+                {totalDeliverables}
+              </p>
+              <p className="text-xs text-slate-500">Submitted Deliverables</p>
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-amber-600">
+                {totalMissingItems}
+              </p>
+              <p className="text-xs text-slate-500">Missing Items</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Reports List */}
         {loading ? (
           <div className="flex justify-center py-20">
             <LoaderCircle
@@ -264,22 +649,22 @@ export default function WeeklyProgressReviews() {
               className="animate-spin text-violet-600"
             />
           </div>
-        ) : progressList.length === 0 ? (
+        ) : filteredProgress.length === 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white px-6 py-16 text-center">
             <ClipboardList
               size={34}
               className="mx-auto mb-4 text-violet-500"
             />
             <h3 className="text-lg font-semibold text-slate-800">
-              No weekly submissions yet
+              No weekly reports found
             </h3>
             <p className="mt-2 text-sm text-slate-500">
-              Intern weekly submissions will appear here.
+              Try changing your filters or wait for intern submissions.
             </p>
           </div>
         ) : (
           <div className="space-y-5">
-            {progressList.map((item) => {
+            {filteredProgress.map((item) => {
               const intern = item.intern || {};
               const weeklyTask = item.weeklyTask || {};
 
@@ -384,74 +769,75 @@ export default function WeeklyProgressReviews() {
                       )}
 
                       {/* Previous Submission History */}
-{item.submissionHistory?.length > 0 && (
-  <div className="mt-5">
-    <h4 className="mb-3 font-semibold text-slate-800">
-      Previous Submission History
-    </h4>
+                      {item.submissionHistory?.length > 0 && (
+                        <div className="mt-5">
+                          <h4 className="mb-3 font-semibold text-slate-800">
+                            Previous Submission History
+                          </h4>
 
-    <div className="space-y-3">
-      {item.submissionHistory
-        .slice()
-        .reverse()
-        .map((history, index) => (
-          <div
-            key={index}
-            className="rounded-xl border border-slate-200 bg-white p-4"
-          >
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-slate-700">
-                Previous Submission {item.submissionHistory.length - index}
-              </span>
+                          <div className="space-y-3">
+                            {item.submissionHistory
+                              .slice()
+                              .reverse()
+                              .map((history, index) => (
+                                <div
+                                  key={index}
+                                  className="rounded-xl border border-slate-200 bg-white p-4"
+                                >
+                                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-sm font-semibold text-slate-700">
+                                      Previous Submission{" "}
+                                      {item.submissionHistory.length - index}
+                                    </span>
 
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                {history.status || "Submitted"}
-              </span>
-            </div>
+                                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+                                      {history.status || "Submitted"}
+                                    </span>
+                                  </div>
 
-            <p className="mb-3 text-xs text-slate-500">
-              Submitted:{" "}
-              {history.submittedAt
-                ? new Date(history.submittedAt).toLocaleString("en-IN")
-                : "N/A"}
-            </p>
+                                  <p className="mb-3 text-xs text-slate-500">
+                                    Submitted:{" "}
+                                    {history.submittedAt
+                                      ? new Date(history.submittedAt).toLocaleString("en-IN")
+                                      : "N/A"}
+                                  </p>
 
-            <div className="space-y-2">
-              {(history.submittedRequirements || []).map(
-                (requirement, reqIndex) => (
-                  <div key={reqIndex}>
-                    <p className="text-xs font-semibold text-slate-500">
-                      {requirement.requirementType}
-                    </p>
+                                  <div className="space-y-2">
+                                    {(history.submittedRequirements || []).map(
+                                      (requirement, reqIndex) => (
+                                        <div key={reqIndex}>
+                                          <p className="text-xs font-semibold text-slate-500">
+                                            {requirement.requirementType}
+                                          </p>
 
-                    <a
-                      href={requirement.value}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="break-all text-sm text-violet-600 hover:underline"
-                    >
-                      {requirement.value}
-                    </a>
-                  </div>
-                )
-              )}
-            </div>
+                                          <a
+                                            href={requirement.value}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="break-all text-sm text-violet-600 hover:underline"
+                                          >
+                                            {requirement.value}
+                                          </a>
+                                        </div>
+                                      )
+                                    )}
+                                  </div>
 
-            {history.adminFeedback && (
-              <div className="mt-3 rounded-lg bg-amber-50 p-3">
-                <p className="text-xs font-semibold text-amber-700">
-                  Admin Feedback
-                </p>
-                <p className="mt-1 text-sm text-slate-700">
-                  {history.adminFeedback}
-                </p>
-              </div>
-            )}
-          </div>
-        ))}
-    </div>
-  </div>
-)}
+                                  {history.adminFeedback && (
+                                    <div className="mt-3 rounded-lg bg-amber-50 p-3">
+                                      <p className="text-xs font-semibold text-amber-700">
+                                        Admin Feedback
+                                      </p>
+                                      <p className="mt-1 text-sm text-slate-700">
+                                        {history.adminFeedback}
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -484,6 +870,7 @@ export default function WeeklyProgressReviews() {
           </div>
         )}
 
+        {/* Admin Review Form */}
         {selectedProgress && (
           <div className="mt-8 rounded-2xl border border-violet-200 bg-white p-6 shadow-sm">
             <div className="mb-6">

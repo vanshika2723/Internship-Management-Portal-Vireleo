@@ -26,6 +26,10 @@ export default function AttendanceManagement() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Export loading states
+  const [excelLoading, setExcelLoading] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(false);
+
   // Correction states
   const [editRecord, setEditRecord] = useState(null);
   const [clockIn, setClockIn] = useState("");
@@ -179,32 +183,41 @@ export default function AttendanceManagement() {
       return;
     }
 
-    const newClockIn = clockIn
-      ? new Date(clockIn).toISOString()
-      : null;
+    const parsedClockIn = clockIn ? new Date(clockIn) : null;
+    const parsedClockOut = clockOut ? new Date(clockOut) : null;
 
-    const newClockOut = clockOut
-      ? new Date(clockOut).toISOString()
-      : null;
-
-    if (newClockIn && isNaN(new Date(newClockIn).getTime())) {
+    if (
+      parsedClockIn &&
+      isNaN(parsedClockIn.getTime())
+    ) {
       setCorrectionError("Invalid clock-in time.");
       return;
     }
 
-    if (newClockOut && isNaN(new Date(newClockOut).getTime())) {
+    if (
+      parsedClockOut &&
+      isNaN(parsedClockOut.getTime())
+    ) {
       setCorrectionError("Invalid clock-out time.");
       return;
     }
 
     if (
-      newClockIn &&
-      newClockOut &&
-      new Date(newClockOut) <= new Date(newClockIn)
+      parsedClockIn &&
+      parsedClockOut &&
+      parsedClockOut <= parsedClockIn
     ) {
       setCorrectionError("Clock-out must be after clock-in.");
       return;
     }
+
+    const newClockIn = parsedClockIn
+      ? parsedClockIn.toISOString()
+      : null;
+
+    const newClockOut = parsedClockOut
+      ? parsedClockOut.toISOString()
+      : null;
 
     setSaving(true);
     setCorrectionError("");
@@ -248,67 +261,139 @@ export default function AttendanceManagement() {
       setSaving(false);
     }
   };
-// Export Attendance Records CSV
-const exportAttendanceCSV = () => {
-  if (!filteredRecords.length) {
-    alert("No attendance records available to export.");
-    return;
-  }
 
-  const headers = [
-    "Intern Name",
-    "Email",
-    "Date",
-    "Clock In",
-    "Clock Out",
-    "Working Hours",
-    "Duration Minutes",
-    "Status",
-  ];
+  // Export Attendance Records CSV
+  const exportAttendanceCSV = () => {
+    if (!filteredRecords.length) {
+      alert("No attendance records available to export.");
+      return;
+    }
 
-  const rows = filteredRecords.map((record) => [
-    record.internId?.fullName || "Unknown Intern",
-    record.internId?.email || "No email",
-    record.dateKey || "",
-    record.clockInAt
-      ? new Date(record.clockInAt).toLocaleString("en-IN", {
-          timeZone: "Asia/Kolkata",
-        })
-      : "",
-    record.clockOutAt
-      ? new Date(record.clockOutAt).toLocaleString("en-IN", {
-          timeZone: "Asia/Kolkata",
-        })
-      : "",
-    formatDuration(record.durationMinutes || 0),
-    record.durationMinutes || 0,
-    record.status || "Incomplete",
-  ]);
+    const headers = [
+      "Intern Name",
+      "Email",
+      "Date",
+      "Clock In",
+      "Clock Out",
+      "Working Hours",
+      "Duration Minutes",
+      "Status",
+    ];
 
-  const csvContent = [headers, ...rows]
-    .map((row) =>
-      row
-        .map((value) => `"${String(value).replace(/"/g, '""')}"`)
-        .join(",")
-    )
-    .join("\n");
+    const rows = filteredRecords.map((record) => [
+      record.internId?.fullName || "Unknown Intern",
+      record.internId?.email || "No email",
+      record.dateKey || "",
+      record.clockInAt
+        ? new Date(record.clockInAt).toLocaleString("en-IN", {
+            timeZone: "Asia/Kolkata",
+          })
+        : "",
+      record.clockOutAt
+        ? new Date(record.clockOutAt).toLocaleString("en-IN", {
+            timeZone: "Asia/Kolkata",
+          })
+        : "",
+      formatDuration(record.durationMinutes ?? 0),
+      record.durationMinutes ?? 0,
+      record.status || "Incomplete",
+    ]);
 
-  const blob = new Blob(["\uFEFF" + csvContent], {
-    type: "text/csv;charset=utf-8;",
-  });
+    const csvContent = [headers, ...rows]
+      .map((row) =>
+        row
+          .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+          .join(",")
+      )
+      .join("\n");
 
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
+    const blob = new Blob(["\uFEFF" + csvContent], {
+      type: "text/csv;charset=utf-8;",
+    });
 
-  link.href = url;
-  link.download = "Vireleo_All_Intern_Attendance.csv";
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
 
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+    link.href = url;
+    link.download = "Vireleo_Attendance_Report.csv";
 
-  URL.revokeObjectURL(url);
-};
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+  };
+
+  // Common Excel and PDF download function
+  const downloadReport = async (format) => {
+    const isExcel = format === "excel";
+
+    if (isExcel) {
+      setExcelLoading(true);
+    } else {
+      setPdfLoading(true);
+    }
+
+    try {
+      const response = await fetch(
+        `${API_URL}/attendance/export/${format}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        let message = `${format.toUpperCase()} export failed.`;
+
+        try {
+          const data = await response.json();
+          message = data.message || message;
+        } catch {
+          // Keep default error message if response is not JSON.
+        }
+
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download =
+        format === "excel"
+          ? "Vireleo_Attendance_Report.xlsx"
+          : "Vireleo_Attendance_Report.pdf";
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err.message || `Unable to download ${format.toUpperCase()}.`);
+    } finally {
+      if (isExcel) {
+        setExcelLoading(false);
+      } else {
+        setPdfLoading(false);
+      }
+    }
+  };
+
+  // Export Excel
+  const exportAttendanceExcel = () => {
+    downloadReport("excel");
+  };
+
+  // Export PDF
+  const exportAttendancePDF = () => {
+    downloadReport("pdf");
+  };
+
   // Stats cards
   const stats = [
     {
@@ -362,28 +447,55 @@ const exportAttendanceCSV = () => {
           </p>
         </div>
 
-       <div className="flex flex-wrap items-center gap-2">
-  <button
-    onClick={exportAttendanceCSV}
-    disabled={filteredRecords.length === 0 || loading}
-    className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
-  >
-    <Download size={16} />
-    Export CSV
-  </button>
+        {/* Export and Refresh Buttons */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={exportAttendanceCSV}
+            disabled={filteredRecords.length === 0 || loading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download size={16} />
+            Export CSV
+          </button>
 
-  <button
-    onClick={fetchAttendance}
-    disabled={loading}
-    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-  >
-    <RefreshCw
-      size={16}
-      className={loading ? "animate-spin" : ""}
-    />
-    Refresh
-  </button>
-</div>
+          <button
+            onClick={exportAttendanceExcel}
+            disabled={excelLoading || loading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {excelLoading ? (
+              <LoaderCircle size={16} className="animate-spin" />
+            ) : (
+              <Download size={16} />
+            )}
+            {excelLoading ? "Exporting..." : "Export Excel"}
+          </button>
+
+          <button
+            onClick={exportAttendancePDF}
+            disabled={pdfLoading || loading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {pdfLoading ? (
+              <LoaderCircle size={16} className="animate-spin" />
+            ) : (
+              <Download size={16} />
+            )}
+            {pdfLoading ? "Exporting..." : "Export PDF"}
+          </button>
+
+          <button
+            onClick={fetchAttendance}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RefreshCw
+              size={16}
+              className={loading ? "animate-spin" : ""}
+            />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Statistics */}

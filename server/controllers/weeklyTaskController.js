@@ -179,7 +179,7 @@ const createWeeklyTask = async (req, res) => {
           message:
             announcementText ||
             `You have been assigned "${title}" (${weekLabel}). Please check your dashboard.`,
-          type: "Task",
+         type: "Task Assignment",
           link: "/dashboard",
         }))
       );

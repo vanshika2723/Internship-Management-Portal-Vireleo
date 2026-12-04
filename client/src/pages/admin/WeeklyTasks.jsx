@@ -100,7 +100,6 @@ export default function WeeklyTasks() {
             headers: getHeaders(),
           }),
 
-          // Same API used in Batch Management
           axios.get(`${API_URL}/batches`, {
             headers: getHeaders(),
           }),
@@ -123,20 +122,12 @@ export default function WeeklyTasks() {
         )
       );
 
-      // Show only Active batches from Batch Management
       setBatches(
         batchList.filter(
           (batch) => batch.status === "Active"
         )
       );
 
-      console.log("INTERN DATA:", internList);
-      console.log("DEPARTMENT DATA:", departmentList);
-      console.log("BATCH DATA:", batchList);
-      console.log(
-        "ACTIVE BATCHES:",
-        batchList.filter((batch) => batch.status === "Active")
-      );
     } catch (err) {
       console.error("Weekly Tasks data error:", err);
 
@@ -292,6 +283,7 @@ export default function WeeklyTasks() {
     }));
   };
 
+  // Submit weekly tasks
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -398,11 +390,11 @@ export default function WeeklyTasks() {
     "block text-sm font-semibold text-slate-700 mb-2";
 
   const cardClass =
-    "bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5";
+    "w-full bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5";
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
+    <div className="min-h-screen w-full bg-slate-50 px-3 py-5 sm:px-4 lg:px-5">
+      <div className="w-full max-w-none space-y-6">
 
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -427,7 +419,7 @@ export default function WeeklyTasks() {
             type="button"
             onClick={fetchData}
             disabled={loading}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-100"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-50"
           >
             <RefreshCw
               size={17}
@@ -453,7 +445,7 @@ export default function WeeklyTasks() {
         )}
 
         {loading ? (
-          <div className="bg-white rounded-2xl border border-slate-200 py-20 flex flex-col items-center gap-3">
+          <div className="w-full bg-white rounded-2xl border border-slate-200 py-20 flex flex-col items-center gap-3">
             <Loader2
               size={32}
               className="animate-spin text-violet-600"
@@ -463,7 +455,7 @@ export default function WeeklyTasks() {
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="w-full space-y-6">
 
             {/* Week Information */}
             <section className={cardClass}>
@@ -483,9 +475,7 @@ export default function WeeklyTasks() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className={labelClass}>
-                    Week Title *
-                  </label>
+                  <label className={labelClass}>Week Title *</label>
                   <input
                     name="title"
                     value={form.title}
@@ -497,9 +487,7 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Week Number *
-                  </label>
+                  <label className={labelClass}>Week Number *</label>
                   <input
                     type="number"
                     min="1"
@@ -513,9 +501,7 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Week Label
-                  </label>
+                  <label className={labelClass}>Week Label</label>
                   <input
                     name="weekLabel"
                     value={form.weekLabel}
@@ -526,9 +512,7 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Start Date *
-                  </label>
+                  <label className={labelClass}>Start Date *</label>
                   <input
                     type="date"
                     name="startDate"
@@ -540,9 +524,7 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    End Date *
-                  </label>
+                  <label className={labelClass}>End Date *</label>
                   <input
                     type="date"
                     name="endDate"
@@ -556,9 +538,7 @@ export default function WeeklyTasks() {
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Description
-                </label>
+                <label className={labelClass}>Description</label>
                 <textarea
                   name="description"
                   value={form.description}
@@ -570,9 +550,7 @@ export default function WeeklyTasks() {
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Instructions
-                </label>
+                <label className={labelClass}>Instructions</label>
                 <textarea
                   name="instructions"
                   value={form.instructions}
@@ -871,11 +849,7 @@ export default function WeeklyTasks() {
                       <select
                         value={task.day}
                         onChange={(e) =>
-                          updateDailyTask(
-                            index,
-                            "day",
-                            e.target.value
-                          )
+                          updateDailyTask(index, "day", e.target.value)
                         }
                         className={inputClass}
                       >
@@ -894,11 +868,7 @@ export default function WeeklyTasks() {
                       <input
                         value={task.title}
                         onChange={(e) =>
-                          updateDailyTask(
-                            index,
-                            "title",
-                            e.target.value
-                          )
+                          updateDailyTask(index, "title", e.target.value)
                         }
                         placeholder="Enter task title"
                         className={inputClass}
@@ -924,20 +894,14 @@ export default function WeeklyTasks() {
                     </div>
 
                     <div>
-                      <label className={labelClass}>
-                        Due Date
-                      </label>
+                      <label className={labelClass}>Due Date</label>
                       <input
                         type="date"
                         min={form.startDate || undefined}
                         max={form.endDate || undefined}
                         value={task.dueAt}
                         onChange={(e) =>
-                          updateDailyTask(
-                            index,
-                            "dueAt",
-                            e.target.value
-                          )
+                          updateDailyTask(index, "dueAt", e.target.value)
                         }
                         className={inputClass}
                       />
@@ -1070,9 +1034,7 @@ export default function WeeklyTasks() {
                   </div>
 
                   <div>
-                    <label className={labelClass}>
-                      Description
-                    </label>
+                    <label className={labelClass}>Description</label>
                     <textarea
                       rows="2"
                       value={item.description}
@@ -1132,9 +1094,7 @@ export default function WeeklyTasks() {
                   <input
                     type="number"
                     min="1"
-                    value={
-                      form.videoSettings.expectedDurationMinutes
-                    }
+                    value={form.videoSettings.expectedDurationMinutes}
                     onChange={(e) =>
                       updateVideoSettings(
                         "expectedDurationMinutes",

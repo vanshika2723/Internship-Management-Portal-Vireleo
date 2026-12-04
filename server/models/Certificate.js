@@ -49,7 +49,17 @@ const certificateSchema = new mongoose.Schema(
       enum: ["Issued", "Revoked"],
       default: "Issued",
     },
+authorizedSignatory: {
+  type: String,
+  required: true,
+  trim: true,
+},
 
+revokedBy: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "User",
+  default: null,
+},
     revokedAt: {
       type: Date,
       default: null,
@@ -60,10 +70,11 @@ const certificateSchema = new mongoose.Schema(
       default: "",
     },
 
-    issuedBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-    },
+  issuedBy: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: "User",
+  required: true,
+},
   },
   {
     timestamps: true,

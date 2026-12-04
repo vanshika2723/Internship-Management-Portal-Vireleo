@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import {
   Users,
@@ -15,7 +16,14 @@ import {
   Power,
   ShieldAlert,
   ShieldCheck,
+  Download,
+  FileSpreadsheet,
+  FileText,
 } from "lucide-react";
+
+import * as XLSX from "xlsx";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -30,6 +38,7 @@ export default function InternManagement() {
   const [actionId, setActionId] = useState(null);
   const [successMessage, setSuccessMessage] = useState("");
 
+  // Format date
   const formatDateForInput = (date) => {
     if (!date) return "";
 
@@ -43,7 +52,7 @@ export default function InternManagement() {
     return `${year}-${month}-${day}`;
   };
 
-  // Fetch all intern accounts and pending registrations
+  // Fetch interns
   const fetchInterns = async () => {
     setLoading(true);
     setError("");
@@ -85,6 +94,160 @@ export default function InternManagement() {
   useEffect(() => {
     fetchInterns();
   }, []);
+
+  // Search
+  const matchesSearch = (intern) => {
+    const query = search.toLowerCase();
+
+    return (
+      intern.fullName?.toLowerCase().includes(query) ||
+      intern.email?.toLowerCase().includes(query)
+    );
+  };
+
+  const filteredInterns = interns.filter(matchesSearch);
+  const filteredPendingInterns = pendingInterns.filter(matchesSearch);
+
+  // Export data
+  const getExportData = () => {
+    const allInterns = [
+      ...filteredInterns.map((intern) => ({
+        ...intern,
+        registrationStatus: "Approved",
+      })),
+      ...filteredPendingInterns.map((intern) => ({
+        ...intern,
+        registrationStatus: "Pending",
+      })),
+    ];
+
+    return allInterns.map((intern) => ({
+      Name: intern.fullName || "N/A",
+      Email: intern.email || "N/A",
+      "Account Status": intern.accountStatus || "N/A",
+      "Registration Status": intern.registrationStatus,
+      "Start Date": formatDateForInput(intern.startDate) || "N/A",
+      "Expected End Date":
+        formatDateForInput(intern.expectedEndDate) || "N/A",
+      "Registration Date": intern.createdAt
+        ? new Date(intern.createdAt).toLocaleDateString()
+        : "N/A",
+    }));
+  };
+
+  // Check export data
+  const checkExportData = () => {
+    const data = getExportData();
+
+    if (!data.length) {
+      setError("No intern data available to export.");
+      return null;
+    }
+
+    setError("");
+    setSuccessMessage("");
+
+    return data;
+  };
+
+  // Download CSV
+  const downloadCSV = () => {
+    const data = checkExportData();
+    if (!data) return;
+
+    const headers = Object.keys(data[0]);
+
+    const csvContent = [
+      headers.join(","),
+      ...data.map((row) =>
+        headers
+          .map((header) =>
+            `"${String(row[header]).replace(/"/g, '""')}"`
+          )
+          .join(",")
+      ),
+    ].join("\n");
+
+    const blob = new Blob(["\uFEFF" + csvContent], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "VIMP_Intern_Report.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(url);
+
+    setSuccessMessage("CSV report downloaded successfully.");
+  };
+
+  // Download Excel
+  const downloadExcel = () => {
+    const data = checkExportData();
+    if (!data) return;
+
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      "Intern Reports"
+    );
+
+    XLSX.writeFile(workbook, "VIMP_Intern_Report.xlsx");
+
+    setSuccessMessage("Excel report downloaded successfully.");
+  };
+
+  // Download PDF
+  const downloadPDF = () => {
+    const data = checkExportData();
+    if (!data) return;
+
+    const doc = new jsPDF({
+      orientation: "landscape",
+    });
+
+    doc.setFontSize(18);
+    doc.text("VIRELEO - Intern Management Report", 14, 15);
+
+    doc.setFontSize(10);
+    doc.text(
+      `Generated: ${new Date().toLocaleDateString()}`,
+      14,
+      22
+    );
+
+    autoTable(doc, {
+      startY: 30,
+      head: [Object.keys(data[0])],
+      body: data.map((row) => Object.values(row)),
+      styles: {
+        fontSize: 8,
+        cellPadding: 3,
+      },
+      headStyles: {
+        fillColor: [109, 40, 217],
+      },
+      alternateRowStyles: {
+        fillColor: [245, 243, 255],
+      },
+      margin: {
+        left: 14,
+        right: 14,
+      },
+    });
+
+    doc.save("VIMP_Intern_Report.pdf");
+
+    setSuccessMessage("PDF report downloaded successfully.");
+  };
 
   // Approve or reject registration
   const handleRegistrationAction = async (internId, action) => {
@@ -135,7 +298,7 @@ export default function InternManagement() {
     }
   };
 
-  // Activate or deactivate intern account
+  // Activate or deactivate account
   const handleAccountStatus = async (intern) => {
     let action;
 
@@ -144,7 +307,9 @@ export default function InternManagement() {
     } else if (intern.accountStatus === "Deactivated") {
       action = "activate";
     } else {
-      setError("This account cannot be activated or deactivated using this action.");
+      setError(
+        "This account cannot be activated or deactivated using this action."
+      );
       return;
     }
 
@@ -193,7 +358,7 @@ export default function InternManagement() {
     }
   };
 
-  // Suspend or unsuspend intern account
+  // Suspend or unsuspend account
   const handleSuspension = async (intern) => {
     const isSuspended = intern.accountStatus === "Suspended";
 
@@ -243,13 +408,13 @@ export default function InternManagement() {
 
       await fetchInterns();
     } catch (err) {
-      setError(err.message || `Unable to ${action} intern.`);
+      setError(err.message || `Unable to ${action} account.`);
     } finally {
       setActionId(null);
     }
   };
 
-  // Handle start date changes
+  // Update start date
   const handleStartDateChange = (internId, newDate) => {
     setInterns((prev) =>
       prev.map((intern) =>
@@ -260,7 +425,7 @@ export default function InternManagement() {
     );
   };
 
-  // Handle expected end date changes
+  // Update end date
   const handleEndDateChange = (internId, newDate) => {
     setInterns((prev) =>
       prev.map((intern) =>
@@ -271,7 +436,7 @@ export default function InternManagement() {
     );
   };
 
-  // Save internship start date
+  // Save start date
   const saveStartDate = async (intern) => {
     const startDate = intern.editedStartDate;
 
@@ -327,7 +492,7 @@ export default function InternManagement() {
     }
   };
 
-  // Save internship expected end date
+  // Save end date
   const saveEndDate = async (intern) => {
     const expectedEndDate = intern.editedEndDate;
 
@@ -395,18 +560,7 @@ export default function InternManagement() {
     }
   };
 
-  const matchesSearch = (intern) => {
-    const query = search.toLowerCase();
-
-    return (
-      intern.fullName?.toLowerCase().includes(query) ||
-      intern.email?.toLowerCase().includes(query)
-    );
-  };
-
-  const filteredInterns = interns.filter(matchesSearch);
-  const filteredPendingInterns = pendingInterns.filter(matchesSearch);
-
+  // Statistics
   const activeCount = interns.filter(
     (intern) => intern.accountStatus === "Active"
   ).length;
@@ -419,6 +573,7 @@ export default function InternManagement() {
     (intern) => intern.accountStatus === "Suspended"
   ).length;
 
+  // Initials
   const getInitials = (name = "") =>
     name
       .split(" ")
@@ -427,6 +582,7 @@ export default function InternManagement() {
       .slice(0, 2)
       .toUpperCase();
 
+  // Intern information
   const InternInfo = ({ intern }) => (
     <div className="flex items-center gap-4">
       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-violet-100 font-semibold text-violet-700">
@@ -446,6 +602,7 @@ export default function InternManagement() {
     </div>
   );
 
+  // Status badge
   const StatusBadge = ({ status }) => {
     const styles = {
       Active: "bg-emerald-50 text-emerald-700",
@@ -459,7 +616,7 @@ export default function InternManagement() {
           styles[status] || "bg-slate-100 text-slate-600"
         }`}
       >
-        {status}
+        {status || "Unknown"}
       </span>
     );
   };
@@ -467,27 +624,57 @@ export default function InternManagement() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">
             Intern Management
           </h1>
+
           <p className="mt-1 text-sm text-slate-500">
             Review registrations and manage intern accounts.
           </p>
         </div>
 
-        <button
-          onClick={fetchInterns}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-        >
-          <RefreshCw
-            size={16}
-            className={loading ? "animate-spin" : ""}
-          />
-          Refresh
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={downloadCSV}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            <Download size={16} />
+            CSV
+          </button>
+
+          <button
+            onClick={downloadExcel}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl bg-green-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
+          >
+            <FileSpreadsheet size={16} />
+            Excel
+          </button>
+
+          <button
+            onClick={downloadPDF}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+          >
+            <FileText size={16} />
+            PDF
+          </button>
+
+          <button
+            onClick={fetchInterns}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RefreshCw
+              size={16}
+              className={loading ? "animate-spin" : ""}
+            />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Alerts */}
@@ -566,6 +753,7 @@ export default function InternManagement() {
               <Clock3 size={18} className="text-amber-600" />
               Pending Registrations
             </h2>
+
             <p className="mt-1 text-sm text-slate-500">
               {filteredPendingInterns.length} registration(s) waiting for approval
             </p>
@@ -649,6 +837,7 @@ export default function InternManagement() {
           <h2 className="font-semibold text-slate-800">
             Intern Accounts
           </h2>
+
           <p className="mt-1 text-sm text-slate-500">
             {filteredInterns.length} intern account(s) found
           </p>
@@ -811,7 +1000,6 @@ export default function InternManagement() {
                     </p>
 
                     <div className="flex flex-wrap gap-2">
-                      {/* Activate / Deactivate */}
                       {(isActive || isDeactivated) && (
                         <button
                           onClick={() => handleAccountStatus(intern)}
@@ -836,7 +1024,6 @@ export default function InternManagement() {
                         </button>
                       )}
 
-                      {/* Suspend / Unsuspend */}
                       {(isActive || isSuspended) && (
                         <button
                           onClick={() => handleSuspension(intern)}

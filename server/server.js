@@ -7,10 +7,20 @@ const connectDB = require("./config/db");
 const cloudinary = require("./config/cloudinary");
 const authRoutes = require("./routes/authRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const learningResourceRoutes = require("./routes/learningResourceRoutes");
 const {
   startAttendanceScheduler,
 
 } = require("./jobs/attendanceScheduler");
+const {
+  startMissingRequirementScheduler,
+} = require("./jobs/missingRequirementScheduler");
+const {
+  startWeeklyDeadlineScheduler,
+} = require("./jobs/weeklyDeadlineScheduler");
+const {
+  startDailyReportScheduler,
+} = require("./jobs/dailyReportScheduler");
 const profileRoutes = require("./routes/profileRoutes");
 const attendanceRoutes = require("./routes/attendanceRoutes");
 const dailyReportRoutes = require("./routes/dailyReportRoutes");
@@ -18,14 +28,17 @@ const weeklyTaskRoutes = require("./routes/weeklyTaskRoutes");
 const taskSubmissionRoutes = require("./routes/taskSubmissionRoutes");
 const weeklyProgressRoutes = require("./routes/weeklyProgressRoutes");
 const leaveRoutes = require("./routes/leaveRoutes");
+const settingsRoutes = require("./routes/settingsRoutes");
 const attendanceCorrectionRoutes = require("./routes/attendanceCorrectionRoutes");
 const certificateRoutes = require("./routes/certificateRoutes");
 const performanceReviewRoutes = require("./routes/performanceReviewRoutes");
 const offerLetterRoutes = require("./routes/offerLetterRoutes");
+const announcementRoutes = require("./routes/announcementRoutes");
 const batchRoutes = require("./routes/batchRoutes");
 const departmentRoutes = require("./routes/departmentRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const holidayRoutes = require("./routes/holidayRoutes");
+const auditLogRoutes = require("./routes/auditLogRoutes");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -47,11 +60,15 @@ app.use("/api/leaves", leaveRoutes);
 app.use("/api/attendance-corrections", attendanceCorrectionRoutes);
 app.use("/api/performance-reviews", performanceReviewRoutes);
 app.use("/api/certificates", certificateRoutes);
+app.use("/api/announcements", announcementRoutes);
 app.use("/api/departments", departmentRoutes);
+app.use("/api/learning-resources", learningResourceRoutes);
 app.use("/api/batches", batchRoutes);
 app.use("/api/offer-letters", offerLetterRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/holidays", holidayRoutes);
+app.use("/api/settings", settingsRoutes);
+app.use("/api/audit-logs", auditLogRoutes);
 
 // Health check
 app.get("/", (req, res) => {
@@ -88,9 +105,9 @@ const startServer = async () => {
 await testCloudinary();
 
 startAttendanceScheduler();
-
-
-
+startDailyReportScheduler();
+startWeeklyDeadlineScheduler();
+startMissingRequirementScheduler();
 
 app.listen(PORT, () => {
   console.log(`VIRELEO Backend running on http://localhost:${PORT}`);

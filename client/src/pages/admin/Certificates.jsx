@@ -5,7 +5,6 @@ import {
   Download,
   ShieldCheck,
   ShieldAlert,
-  Users,
   Plus,
   X,
   Loader2,
@@ -37,6 +36,7 @@ export default function Certificates() {
     startDate: "",
     endDate: "",
     skillsSummary: "",
+    authorizedSignatory: "",
   });
 
   const [revokeReason, setRevokeReason] = useState("");
@@ -53,6 +53,7 @@ export default function Certificates() {
         ]);
 
       setInterns(internResponse.data.interns || []);
+
       setCertificates(
         Array.isArray(certificateResponse.data)
           ? certificateResponse.data
@@ -80,7 +81,7 @@ export default function Certificates() {
   ).length;
 
   // Search
-  const filteredCertificates = certificates.filter((certificate => {
+  const filteredCertificates = certificates.filter((certificate) => {
     const query = search.toLowerCase();
 
     return (
@@ -88,13 +89,29 @@ export default function Certificates() {
       certificate.certificateId?.toLowerCase().includes(query) ||
       certificate.department?.toLowerCase().includes(query)
     );
-  }));
+  });
+
+  // Reset issue form
+  const resetForm = () => {
+    setForm({
+      internId: "",
+      startDate: "",
+      endDate: "",
+      skillsSummary: "",
+      authorizedSignatory: "",
+    });
+  };
 
   // Issue certificate
   const handleIssue = async (e) => {
     e.preventDefault();
 
-    if (!form.internId || !form.startDate || !form.endDate) {
+    if (
+      !form.internId ||
+      !form.startDate ||
+      !form.endDate ||
+      !form.authorizedSignatory.trim()
+    ) {
       alert("Please fill all required fields.");
       return;
     }
@@ -112,18 +129,14 @@ export default function Certificates() {
         startDate: form.startDate,
         endDate: form.endDate,
         skillsSummary: form.skillsSummary.trim(),
+        authorizedSignatory: form.authorizedSignatory.trim(),
       });
 
       alert("Certificate issued successfully!");
 
-      setForm({
-        internId: "",
-        startDate: "",
-        endDate: "",
-        skillsSummary: "",
-      });
-
+      resetForm();
       setShowForm(false);
+
       await loadData();
     } catch (error) {
       alert(
@@ -169,6 +182,8 @@ export default function Certificates() {
 
   // Revoke certificate
   const handleRevoke = async (certificate) => {
+    if (!certificate) return;
+
     const reason = revokeReason.trim();
 
     if (!reason) {
@@ -192,10 +207,12 @@ export default function Certificates() {
         error.response?.data?.message ||
           "Failed to revoke certificate."
       );
+
       setRevokingId(null);
     }
   };
 
+  // Format date
   const formatDate = (date) => {
     if (!date) return "—";
 
@@ -207,8 +224,8 @@ export default function Certificates() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-6">
+    <div className="min-h-screen w-full bg-slate-50 px-3 py-5 sm:px-4 lg:px-5">
+      <div className="w-full max-w-none space-y-6">
 
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -231,7 +248,7 @@ export default function Certificates() {
             <button
               onClick={loadData}
               disabled={loading}
-              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               <RefreshCw
                 size={16}
@@ -282,13 +299,17 @@ export default function Certificates() {
                 <h2 className="font-semibold text-slate-800">
                   Issue New Certificate
                 </h2>
+
                 <p className="mt-1 text-sm text-slate-500">
                   Enter internship details for certificate generation.
                 </p>
               </div>
 
               <button
-                onClick={() => setShowForm(false)}
+                onClick={() => {
+                  setShowForm(false);
+                  resetForm();
+                }}
                 className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
               >
                 <X size={20} />
@@ -297,6 +318,7 @@ export default function Certificates() {
 
             <form onSubmit={handleIssue} className="space-y-5 p-5">
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+
                 {/* Intern */}
                 <div>
                   <label className="mb-2 block text-sm font-medium text-slate-700">
@@ -368,6 +390,27 @@ export default function Certificates() {
                   />
                 </div>
 
+                {/* Authorized Signatory */}
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-slate-700">
+                    Authorized Signatory *
+                  </label>
+
+                  <input
+                    type="text"
+                    value={form.authorizedSignatory}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        authorizedSignatory: e.target.value,
+                      })
+                    }
+                    required
+                    placeholder="Enter authorized signatory name"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                  />
+                </div>
+
                 {/* Skills Summary */}
                 <div className="md:col-span-2">
                   <label className="mb-2 block text-sm font-medium text-slate-700">
@@ -392,7 +435,10 @@ export default function Certificates() {
               <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-4">
                 <button
                   type="button"
-                  onClick={() => setShowForm(false)}
+                  onClick={() => {
+                    setShowForm(false);
+                    resetForm();
+                  }}
                   className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
@@ -416,13 +462,14 @@ export default function Certificates() {
           </div>
         )}
 
-        {/* Certificate Table */}
+        {/* Certificate Records */}
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-semibold text-slate-800">
                 Certificate Records
               </h2>
+
               <p className="mt-1 text-sm text-slate-500">
                 View and manage all generated certificates.
               </p>
@@ -446,7 +493,10 @@ export default function Certificates() {
 
           {loading ? (
             <div className="flex min-h-60 items-center justify-center">
-              <Loader2 className="animate-spin text-violet-600" size={28} />
+              <Loader2
+                className="animate-spin text-violet-600"
+                size={28}
+              />
             </div>
           ) : filteredCertificates.length === 0 ? (
             <div className="flex min-h-64 flex-col items-center justify-center px-4 text-center">
@@ -488,12 +538,13 @@ export default function Certificates() {
                         <div className="font-medium text-slate-800">
                           {certificate.internName}
                         </div>
+
                         <div className="mt-1 text-xs text-slate-400">
                           Internship Certificate
                         </div>
                       </td>
 
-                      {/* ID */}
+                      {/* Certificate ID */}
                       <td className="px-5 py-4">
                         <span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-600">
                           {certificate.certificateId}
@@ -505,18 +556,19 @@ export default function Certificates() {
                         {certificate.department || "—"}
                       </td>
 
-                      {/* Dates */}
+                      {/* Internship Period */}
                       <td className="px-5 py-4 text-xs text-slate-600">
                         <div className="flex items-center gap-1.5">
                           <CalendarDays size={13} />
                           {formatDate(certificate.startDate)}
                         </div>
+
                         <div className="mt-1 pl-5">
                           to {formatDate(certificate.endDate)}
                         </div>
                       </td>
 
-                      {/* Issue date */}
+                      {/* Issue Date */}
                       <td className="px-5 py-4 text-sm text-slate-600">
                         {formatDate(certificate.issueDate)}
                       </td>
@@ -632,7 +684,10 @@ export default function Certificates() {
                         )
                       )
                     }
-                    disabled={!revokeReason.trim()}
+                    disabled={
+                      !revokeReason.trim() ||
+                      revokingId === null
+                    }
                     className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
                   >
                     Confirm Revoke
@@ -646,7 +701,7 @@ export default function Certificates() {
   );
 }
 
-// Stat card
+// Statistics card
 function StatCard({ title, value, icon, color }) {
   const colorClasses = {
     violet: "bg-violet-50 text-violet-600",
@@ -659,6 +714,7 @@ function StatCard({ title, value, icon, color }) {
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm text-slate-500">{title}</p>
+
           <h3 className="mt-2 text-2xl font-bold text-slate-800">
             {value}
           </h3>

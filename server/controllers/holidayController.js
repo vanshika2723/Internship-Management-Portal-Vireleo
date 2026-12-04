@@ -1,4 +1,27 @@
+
+const mongoose = require("mongoose");
 const Holiday = require("../models/Holiday");
+
+// Validate YYYY-MM-DD and convert to UTC date
+const parseHolidayDate = (date) => {
+  if (
+    typeof date !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date)
+  ) {
+    return null;
+  }
+
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== date
+  ) {
+    return null;
+  }
+
+  return parsed;
+};
 
 // GET ALL HOLIDAYS
 const getAllHolidays = async (req, res) => {
@@ -23,29 +46,30 @@ const getAllHolidays = async (req, res) => {
 // CREATE HOLIDAY
 const createHoliday = async (req, res) => {
   try {
-    const { title, date, description } = req.body;
+    const { title, date, description, type } = req.body;
 
-    if (!title || !date) {
+    if (!title?.trim() || !date) {
       return res.status(400).json({
         success: false,
         message: "Holiday title and date are required",
       });
     }
 
-    // Validate date format
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const holidayDate = parseHolidayDate(date);
+
+    if (!holidayDate) {
       return res.status(400).json({
         success: false,
-        message: "Please provide a valid date",
+        message: "Please provide a valid date in YYYY-MM-DD format",
       });
     }
 
-    const holidayDate = new Date(`${date}T00:00:00.000Z`);
+    const validTypes = ["Public", "Company", "Optional"];
 
-    if (Number.isNaN(holidayDate.getTime())) {
+    if (type && !validTypes.includes(type)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid holiday date",
+        message: "Invalid holiday type",
       });
     }
 
@@ -64,7 +88,8 @@ const createHoliday = async (req, res) => {
       title: title.trim(),
       date: holidayDate,
       description: description?.trim() || "",
-      createdBy: req.user.id,
+      type: type || "Company",
+      createdBy: req.user._id,
     });
 
     res.status(201).json({
@@ -88,10 +113,115 @@ const createHoliday = async (req, res) => {
   }
 };
 
+// UPDATE HOLIDAY
+const updateHoliday = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { title, date, description, type } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid holiday ID",
+      });
+    }
+
+    const holiday = await Holiday.findById(id);
+
+    if (!holiday) {
+      return res.status(404).json({
+        success: false,
+        message: "Holiday not found",
+      });
+    }
+
+    if (title !== undefined) {
+      if (typeof title !== "string" || !title.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Holiday title cannot be empty",
+        });
+      }
+
+      holiday.title = title.trim();
+    }
+
+    if (date !== undefined) {
+      const holidayDate = parseHolidayDate(date);
+
+      if (!holidayDate) {
+        return res.status(400).json({
+          success: false,
+          message: "Please provide a valid date in YYYY-MM-DD format",
+        });
+      }
+
+      const duplicate = await Holiday.findOne({
+        date: holidayDate,
+        _id: { $ne: id },
+      });
+
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: "A holiday already exists on this date",
+        });
+      }
+
+      holiday.date = holidayDate;
+    }
+
+    if (description !== undefined) {
+      holiday.description = description.trim();
+    }
+
+    if (type !== undefined) {
+      if (!["Public", "Company", "Optional"].includes(type)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid holiday type",
+        });
+      }
+
+      holiday.type = type;
+    }
+
+    await holiday.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Holiday updated successfully",
+      holiday,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "A holiday already exists on this date",
+      });
+    }
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to update holiday",
+      error: error.message,
+    });
+  }
+};
+
 // DELETE HOLIDAY
 const deleteHoliday = async (req, res) => {
   try {
-    const holiday = await Holiday.findById(req.params.id);
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid holiday ID",
+      });
+    }
+
+    const holiday = await Holiday.findById(id);
 
     if (!holiday) {
       return res.status(404).json({
@@ -118,5 +248,6 @@ const deleteHoliday = async (req, res) => {
 module.exports = {
   getAllHolidays,
   createHoliday,
+  updateHoliday,
   deleteHoliday,
 };

@@ -1,6 +1,8 @@
+const Notification = require("../models/Notification");
 const crypto = require("crypto");
 const Certificate = require("../models/Certificate");
 const User = require("../models/User");
+const AuditLog = require("../models/AuditLog");
 const generateCertificate = require("../utils/generateCertificate");
 
 // Generate unique certificate ID
@@ -12,14 +14,19 @@ const generateCertificateId = () => {
 };
 
 // ISSUE CERTIFICATE - ADMIN
-// ISSUE CERTIFICATE - ADMIN
 exports.issueCertificate = async (req, res) => {
   try {
-    const { internId, startDate, endDate, skillsSummary } = req.body;
+    const {
+      internId,
+      startDate,
+      endDate,
+      skillsSummary,
+      authorizedSignatory,
+    } = req.body;
 
-    if (!internId || !startDate || !endDate) {
+    if (!internId || !startDate || !endDate || !authorizedSignatory?.trim()) {
       return res.status(400).json({
-        message: "Intern, start date and end date are required",
+        message: "Intern, dates and authorized signatory are required",
       });
     }
 
@@ -66,22 +73,23 @@ exports.issueCertificate = async (req, res) => {
     }
 
     // Verify dates against approved internship record
-    const formatDate = (date) => new Date(date).toISOString().split("T")[0];
+    const formatDate = (date) =>
+      new Date(date).toISOString().split("T")[0];
 
     if (
       !intern.startDate ||
       formatDate(start) !== formatDate(intern.startDate)
     ) {
       return res.status(400).json({
-        message: "Certificate start date must match the intern's registered start date",
+        message:
+          "Certificate start date must match the intern's registered start date",
       });
     }
 
-    if (
-      formatDate(end) !== formatDate(intern.completionDate)
-    ) {
+    if (formatDate(end) !== formatDate(intern.completionDate)) {
       return res.status(400).json({
-        message: "Certificate end date must match the approved completion date",
+        message:
+          "Certificate end date must match the approved completion date",
       });
     }
 
@@ -108,16 +116,58 @@ exports.issueCertificate = async (req, res) => {
       skillsSummary: skillsSummary || "",
       status: "Issued",
       issuedBy: req.user._id,
+      authorizedSignatory: authorizedSignatory.trim(),
     });
 
-    res.status(201).json({
+    // SAVE AUDIT LOG
+    try {
+      await AuditLog.create({
+        actorId: req.user._id,
+        action: "CERTIFICATE_ISSUED",
+        entityType: "Certificate",
+        entityId: certificate._id,
+        before: null,
+        after: {
+          certificateId: certificate.certificateId,
+          internId: intern._id,
+          internName: certificate.internName,
+          department: certificate.department,
+          status: certificate.status,
+          startDate: certificate.startDate,
+          endDate: certificate.endDate,
+        },
+        reason: "Certificate issued after final internship approval",
+      });
+    } catch (auditError) {
+      console.error("Certificate issue audit log error:", auditError);
+      return res.status(500).json({
+        message:
+          "Certificate was created, but audit logging failed. Contact administrator.",
+      });
+    }
+    // Notify intern about certificate issuance
+    try {
+      await Notification.create({
+        user: intern._id,
+        title: "Certificate Issued 🎓",
+        message: `Congratulations! Your internship certificate has been issued successfully. Certificate ID: ${certificate.certificateId}. You can now view and download your certificate.`,
+        type: "Certificate",
+        link: "/certificates",
+      });
+    } catch (notificationError) {
+      console.error(
+        "CERTIFICATE NOTIFICATION ERROR:",
+        notificationError
+      );
+    }
+    return res.status(201).json({
       message: "Certificate issued successfully",
       certificate,
     });
   } catch (error) {
     console.error("Issue certificate error:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Failed to issue certificate",
     });
   }
@@ -131,10 +181,13 @@ exports.getAllCertificates = async (req, res) => {
       .populate("issuedBy", "fullName email")
       .sort({ createdAt: -1 });
 
-    res.status(200).json(certificates);
+    return res.status(200).json(certificates);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Failed to fetch certificates" });
+    console.error("Get certificates error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch certificates",
+    });
   }
 };
 
@@ -145,12 +198,17 @@ exports.getMyCertificates = async (req, res) => {
       intern: req.user._id,
     }).sort({ createdAt: -1 });
 
-    res.status(200).json(certificates);
+    return res.status(200).json(certificates);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Failed to fetch certificates" });
+    console.error("Get my certificates error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch certificates",
+    });
   }
 };
+
+// REVOKE CERTIFICATE - ADMIN
 
 // REVOKE CERTIFICATE - ADMIN
 exports.revokeCertificate = async (req, res) => {
@@ -166,7 +224,9 @@ exports.revokeCertificate = async (req, res) => {
     const certificate = await Certificate.findById(req.params.id);
 
     if (!certificate) {
-      return res.status(404).json({ message: "Certificate not found" });
+      return res.status(404).json({
+        message: "Certificate not found",
+      });
     }
 
     if (certificate.status === "Revoked") {
@@ -175,21 +235,71 @@ exports.revokeCertificate = async (req, res) => {
       });
     }
 
-    certificate.status = "Revoked";
-    certificate.revokedAt = new Date();
-    certificate.revokeReason = reason.trim();
+    // Capture previous state
+    const beforeData = {
+      certificateId: certificate.certificateId,
+      status: certificate.status,
+      revokeReason: certificate.revokeReason || "",
+    };
 
-    await certificate.save();
+    const revokedAt = new Date();
 
-    res.status(200).json({
+    // Update only required fields
+    const updatedCertificate = await Certificate.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          status: "Revoked",
+          revokedAt,
+          revokeReason: reason.trim(),
+          revokedBy: req.user._id,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    // Save audit log
+    try {
+      await AuditLog.create({
+        actorId: req.user._id,
+        action: "CERTIFICATE_REVOKED",
+        entityType: "Certificate",
+        entityId: updatedCertificate._id,
+        before: beforeData,
+        after: {
+          certificateId: updatedCertificate.certificateId,
+          status: updatedCertificate.status,
+          revokedAt: updatedCertificate.revokedAt,
+          revokedBy: updatedCertificate.revokedBy,
+          revokeReason: updatedCertificate.revokeReason,
+        },
+        reason: reason.trim(),
+      });
+    } catch (auditError) {
+      console.error("Certificate revoke audit log error:", auditError);
+
+      return res.status(500).json({
+        message:
+          "Certificate was revoked, but audit logging failed. Contact administrator.",
+      });
+    }
+
+    return res.status(200).json({
       message: "Certificate revoked successfully",
-      certificate,
+      certificate: updatedCertificate,
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Failed to revoke certificate" });
+    console.error("Revoke certificate error:", error);
+
+    return res.status(500).json({
+      message: "Failed to revoke certificate",
+    });
   }
 };
+
 
 // DOWNLOAD CERTIFICATE PDF
 exports.downloadCertificate = async (req, res) => {
@@ -226,10 +336,11 @@ exports.downloadCertificate = async (req, res) => {
       `attachment; filename=${certificate.certificateId}.pdf`
     );
 
-    res.send(pdfBuffer);
+    return res.send(pdfBuffer);
   } catch (error) {
     console.error("Download certificate error:", error);
-    res.status(500).json({
+
+    return res.status(500).json({
       message: "Failed to download certificate",
     });
   }
@@ -238,9 +349,7 @@ exports.downloadCertificate = async (req, res) => {
 // PUBLIC CERTIFICATE VERIFICATION
 exports.verifyCertificate = async (req, res) => {
   try {
-    const certificateId = req.params.certificateId
-      .trim()
-      .toUpperCase();
+    const certificateId = req.params.certificateId.trim().toUpperCase();
 
     const certificate = await Certificate.findOne({
       certificateId,
@@ -273,6 +382,8 @@ exports.verifyCertificate = async (req, res) => {
       message: "Certificate is valid.",
     });
   } catch (error) {
+    console.error("Verify certificate error:", error);
+
     return res.status(500).json({
       message: "Certificate verification failed.",
     });

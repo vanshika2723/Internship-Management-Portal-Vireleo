@@ -3,7 +3,8 @@ const WeeklyProgress = require("../models/WeeklyProgress");
 const WeeklyTask = require("../models/WeeklyTask");
 const TaskSubmission = require("../models/TaskSubmission");
 const mongoose = require("mongoose");
-
+const Leave = require("../models/Leave");
+const Notification = require("../models/Notification");
 const dns = require("dns").promises;
 const net = require("net");
 
@@ -234,7 +235,22 @@ const checkLinkAccessibility = async (urlValue) => {
     };
   }
 };
+// Check approved leave exemption for this weekly task
+const hasWeeklyRequirementExemption = async (internId, weeklyTask) => {
+  if (!weeklyTask.startDate || !weeklyTask.endDate) {
+    return false;
+  }
 
+  const approvedLeave = await Leave.findOne({
+    internId,
+    status: "Approved",
+    weeklyRequirementExemption: true,
+    startDate: { $lte: new Date(weeklyTask.endDate) },
+    endDate: { $gte: new Date(weeklyTask.startDate) },
+  }).select("_id");
+
+  return Boolean(approvedLeave);
+};
 // --------------------------------------------------
 // Check mandatory daily tasks and weekly requirements
 // --------------------------------------------------
@@ -270,9 +286,16 @@ const checkWeeklyEligibility = async (
   }
 
   // Check mandatory weekly deliverables.
-  const mandatoryRequirements = (
-    weeklyTask.weeklyRequirements || []
-  ).filter((requirement) => requirement.isMandatory);
+ // Check approved leave exemption.
+const weeklyRequirementExempted =
+  await hasWeeklyRequirementExemption(internId, weeklyTask);
+
+// Check mandatory weekly deliverables only if not exempted.
+const mandatoryRequirements = weeklyRequirementExempted
+  ? []
+  : (weeklyTask.weeklyRequirements || []).filter(
+      (requirement) => requirement.isMandatory
+    );
 
   for (const requirement of mandatoryRequirements) {
     const submitted = (submittedRequirements || []).find(
@@ -316,14 +339,73 @@ const checkWeeklyEligibility = async (
       );
     }
   }
+return {
+  eligible: missingItems.length === 0,
+  missingItems,
+  weeklyRequirementExempted,
+};
+};
+// --------------------------------------------------
+// Send weekly review notification to intern
+// --------------------------------------------------
+const sendWeeklyReviewNotification = async (
+  internId,
+  weeklyTask,
+  decision,
+  feedback = ""
+) => {
+  try {
+    const messages = {
+      Approved:
+        `Congratulations! Your weekly submission "${weeklyTask.title}" has been approved and counted.`,
 
-  return {
-    eligible: missingItems.length === 0,
-    missingItems,
-  };
+      Rejected:
+        `Your weekly submission "${weeklyTask.title}" has been rejected. Feedback: ${feedback}`,
+
+      "Needs Revision":
+        `Your weekly submission "${weeklyTask.title}" needs revision. Please review the feedback: ${feedback}`,
+    };
+
+    await Notification.create({
+      user: internId,
+      title: `Weekly Submission ${decision}`,
+      message: messages[decision],
+      type: "Weekly Approval",
+      link: "/weekly-progress",
+    });
+  } catch (error) {
+    // Notification failure should not undo a completed review
+    console.error("Weekly Review Notification Error:", error);
+  }
 };
 
 // --------------------------------------------------
+// Send LinkedIn sharing reminder after weekly approval
+// --------------------------------------------------
+const sendLinkedInReminder = async (internId, weeklyTask) => {
+  try {
+    const suggestedCaption =
+      `I'm excited to share my progress for ${weeklyTask.title} ` +
+      `as part of my internship journey at VIRELEO! ` +
+      `This week helped me improve my skills and gain practical experience. ` +
+      `#VIRELEO #Internship #Learning`;
+
+    await Notification.create({
+      user: internId,
+      title: "Share Your Weekly Progress on LinkedIn 🚀",
+      message:
+        `Your weekly submission "${weeklyTask.title}" has been approved! ` +
+        `Share your learning journey on LinkedIn and remember to mention VIRELEO. ` +
+        `Suggested caption (you can edit it): ${suggestedCaption}`,
+      type: "General",
+      link: "/weekly-progress",
+    });
+  } catch (error) {
+    console.error("LinkedIn Reminder Notification Error:", error);
+  }
+};
+// --
+// ------------------------------------------------
 // Intern: Submit weekly deliverables
 // --------------------------------------------------
 
@@ -704,11 +786,22 @@ const reviewWeeklyProgress = async (req, res) => {
           }
         });
 
-        return res.status(200).json({
-          message: "Week approved and counted successfully.",
-          progress: updatedProgress,
-          completedWeeks: updatedIntern.completedWeeks,
-        });
+      await sendWeeklyReviewNotification(
+  progress.intern,
+  weeklyTask,
+  "Approved"
+);
+
+await sendLinkedInReminder(
+  progress.intern,
+  weeklyTask
+);
+
+return res.status(200).json({
+  message: "Week approved and counted successfully.",
+  progress: updatedProgress,
+  completedWeeks: updatedIntern.completedWeeks,
+});
       } catch (transactionError) {
         console.error(
           "Weekly Approval Transaction Error:",
@@ -723,6 +816,11 @@ const reviewWeeklyProgress = async (req, res) => {
       } finally {
         await session.endSession();
       }
+      await sendWeeklyReviewNotification(
+  progress.intern,
+  weeklyTask,
+  "Approved"
+);
     }
 
     // REJECT OR REQUEST REVISION
@@ -754,7 +852,12 @@ const reviewWeeklyProgress = async (req, res) => {
           "This submission has already been reviewed or counted.",
       });
     }
-
+await sendWeeklyReviewNotification(
+  progress.intern,
+  weeklyTask,
+  decision,
+  feedback
+);
     return res.status(200).json({
       message:
         decision === "Rejected"
@@ -771,10 +874,50 @@ const reviewWeeklyProgress = async (req, res) => {
   }
 };
 
+// --------------------------------------------------
+// Intern: Upload Friday video or LinkedIn screenshot
+// --------------------------------------------------
+const saveWeeklyProgressUpload = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        message: "File upload failed. Please select a file.",
+      });
+    }
+
+    const { requirementType } = req.query;
+
+    return res.status(200).json({
+      message:
+        requirementType === "fridayVideo"
+          ? "Friday demo video uploaded successfully."
+          : "LinkedIn screenshot uploaded successfully.",
+      file: {
+        url: req.file.path,
+        publicId: req.file.filename,
+        originalName: req.file.originalname,
+        mimeType: req.file.mimetype,
+        size: req.file.size,
+        requirementType,
+      },
+    });
+  } catch (error) {
+    console.error("Save Weekly Progress Upload Error:", error);
+
+    return res.status(500).json({
+      message: "Server error while saving uploaded file.",
+    });
+  }
+};
+
 
 module.exports = {
   submitWeeklyProgress,
   getMyWeeklyProgress,
   getAllWeeklyProgress,
   reviewWeeklyProgress,
+  saveWeeklyProgressUpload,
+  checkWeeklyEligibility,
+  sendWeeklyReviewNotification,
+  sendLinkedInReminder,
 };

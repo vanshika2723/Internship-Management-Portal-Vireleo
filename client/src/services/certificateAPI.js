@@ -74,7 +74,7 @@ export const getMyCertificates = () => {
 // ================================
 export const verifyCertificate = (certificateId) => {
   return axios.get(
-    `${API_URL}/certificates/verify/${certificateId}`
+    `${API_URL}/certificates/verify/${encodeURIComponent(certificateId)}`
   );
 };
 

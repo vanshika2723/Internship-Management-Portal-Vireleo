@@ -44,13 +44,14 @@ const weeklyRequirementSchema = new mongoose.Schema(
   {
     requirementType: {
       type: String,
-      enum: [
-        "githubUrl",
-        "liveProjectUrl",
-        "fridayVideo",
-        "linkedinPost",
-        "custom",
-      ],
+    enum: [
+  "githubUrl",
+  "liveProjectUrl",
+  "fridayVideo",
+  "linkedinPost",
+  "linkedinScreenshot",
+  "custom",
+],
       required: true,
     },
 

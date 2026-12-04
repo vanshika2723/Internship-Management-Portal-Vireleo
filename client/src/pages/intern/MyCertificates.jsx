@@ -102,8 +102,8 @@ export default function MyCertificates() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-6">
+    <div className="min-h-screen w-full bg-slate-50 px-3 py-5 sm:px-4 lg:px-5">
+      <div className="w-full max-w-none space-y-6">
 
         {/* Header */}
         <div>
@@ -154,7 +154,7 @@ export default function MyCertificates() {
           </div>
         ) : (
           /* Certificate List */
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid w-full grid-cols-1 gap-5 md:grid-cols-2">
             {certificates.map((certificate) => (
               <div
                 key={certificate._id}

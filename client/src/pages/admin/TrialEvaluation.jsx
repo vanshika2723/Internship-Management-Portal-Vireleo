@@ -173,7 +173,7 @@ export default function TrialEvaluation() {
       setActiveDay(1);
       setEvaluation({});
       setDayFeedback("");
-      setFinalFeedback(data.trialReview.feedback || "");
+      setFinalFeedback(data.trialReview?.feedback || "");
     } catch (err) {
       setError(err.message || "Failed to load trial details");
     } finally {
@@ -210,12 +210,24 @@ export default function TrialEvaluation() {
     setError("");
   };
 
+  // All criteria must be marked true before saving.
+  const allCriteriaChecked = DAY_CRITERIA[activeDay].every(
+    (item) => evaluation[item.key] === true
+  );
+
   const saveDayReview = async () => {
     if (!selectedTrial) return;
 
     const internId = selectedTrial.internId?._id;
 
     if (!internId) return;
+
+    if (!allCriteriaChecked) {
+      setError(
+        "Please complete all evaluation criteria before saving."
+      );
+      return;
+    }
 
     try {
       setSaving(true);
@@ -236,7 +248,10 @@ export default function TrialEvaluation() {
 
       setSelectedTrial(data.trialReview);
 
-      setMessage(`Day ${activeDay} evaluation saved successfully.`);
+      setMessage(
+        `Day ${activeDay} evaluation saved successfully.`
+      );
+
       await fetchTrials();
     } catch (err) {
       setError(err.message || "Failed to save evaluation");
@@ -251,6 +266,13 @@ export default function TrialEvaluation() {
     const internId = selectedTrial.internId?._id;
 
     if (!internId) return;
+
+    if (!canSubmitDecision) {
+      setError(
+        "Complete the trial period and all three daily evaluations first."
+      );
+      return;
+    }
 
     const confirmed = window.confirm(
       `Are you sure you want to ${decision.toLowerCase()} this trial?`
@@ -312,16 +334,16 @@ export default function TrialEvaluation() {
     ? getTrialDay(selectedTrial.trialStartDate)
     : 0;
 
-  const trialCompleted = selectedTrial
-    ? new Date() >=
-      new Date(
-        new Date(selectedTrial.trialEndDate).setHours(
-          23,
-          59,
-          59,
-          999
-        )
-      )
+  const trialEndDate = selectedTrial
+    ? new Date(selectedTrial.trialEndDate)
+    : null;
+
+  if (trialEndDate) {
+    trialEndDate.setHours(23, 59, 59, 999);
+  }
+
+  const trialCompleted = trialEndDate
+    ? new Date() >= trialEndDate
     : false;
 
   const allDaysReviewed = selectedTrial
@@ -347,7 +369,6 @@ export default function TrialEvaluation() {
     <div className="space-y-6 p-4 sm:p-6 lg:p-8">
       {!selectedTrial ? (
         <>
-          {/* Header */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-indigo-600">
@@ -371,7 +392,6 @@ export default function TrialEvaluation() {
             </button>
           </div>
 
-          {/* Statistics */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatCard
               title="Total Trials"
@@ -395,19 +415,18 @@ export default function TrialEvaluation() {
             />
           </div>
 
-          {/* Declined count */}
           <div className="flex items-center gap-2 text-sm text-slate-500">
             <XCircle className="h-4 w-4 text-rose-500" />
             {declinedCount} trial(s) declined
           </div>
 
-          {/* Search and list */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-bold text-slate-800">
                   Intern Trial Records
                 </h2>
+
                 <p className="mt-1 text-xs text-slate-500">
                   Select an intern to review their trial evidence.
                 </p>
@@ -434,9 +453,11 @@ export default function TrialEvaluation() {
             ) : filteredTrials.length === 0 ? (
               <div className="py-12 text-center">
                 <ClipboardCheck className="mx-auto h-10 w-10 text-slate-300" />
+
                 <p className="mt-3 font-semibold text-slate-600">
                   No trial records found
                 </p>
+
                 <p className="mt-1 text-sm text-slate-400">
                   Trial records will appear after an Admin sets an intern's start date.
                 </p>
@@ -467,6 +488,7 @@ export default function TrialEvaluation() {
                             <p className="font-semibold text-slate-800">
                               {person.fullName || "Unknown Intern"}
                             </p>
+
                             <p className="mt-1 text-xs text-slate-500">
                               {person.email || ""}
                             </p>
@@ -478,6 +500,7 @@ export default function TrialEvaluation() {
 
                           <td className="px-3 py-4 text-sm text-slate-600">
                             <p>{formatDate(trial.trialStartDate)}</p>
+
                             <p className="mt-1 text-xs text-slate-400">
                               to {formatDate(trial.trialEndDate)}
                             </p>
@@ -513,7 +536,6 @@ export default function TrialEvaluation() {
         </>
       ) : (
         <>
-          {/* Detail Header */}
           <div>
             <button
               onClick={closeDetails}
@@ -528,9 +550,11 @@ export default function TrialEvaluation() {
                 <p className="text-sm font-medium text-indigo-600">
                   INTERN TRIAL REVIEW
                 </p>
+
                 <h1 className="mt-1 text-2xl font-bold text-slate-800">
                   {intern.fullName || "Intern Details"}
                 </h1>
+
                 <p className="mt-1 text-sm text-slate-500">
                   {intern.email}
                 </p>
@@ -549,18 +573,19 @@ export default function TrialEvaluation() {
           {error && <AlertMessage type="error" message={error} />}
           {message && <AlertMessage type="success" message={message} />}
 
-          {/* Intern and Trial Information */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <InfoCard
               icon={UserRound}
               label="Department"
               value={intern.department || "Not specified"}
             />
+
             <InfoCard
               icon={CalendarDays}
               label="Trial Start"
               value={formatDate(selectedTrial.trialStartDate)}
             />
+
             <InfoCard
               icon={CalendarCheck}
               label="Trial End"
@@ -568,56 +593,56 @@ export default function TrialEvaluation() {
             />
           </div>
 
-          {/* Trial Progress */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="font-bold text-slate-800">Trial Progress</h2>
 
             <div className="mt-5 grid grid-cols-3 gap-3">
-              {[1, 2, 3].map((day) => {
-                const saved = getSavedDayReview(day);
-                const available = day <= currentDay;
+             {[1, 2, 3].map((day) => {
+  const saved = getSavedDayReview(day);
+  const available = day <= currentDay;
 
-                return (
-                  <button
-                    key={day}
-                    disabled={!available}
-                    onClick={() => loadDayReview(day)}
-                    className={`rounded-xl border p-3 text-center transition ${
-                      activeDay === day
-                        ? "border-indigo-500 bg-indigo-50"
-                        : "border-slate-200 bg-white hover:bg-slate-50"
-                    } disabled:cursor-not-allowed disabled:opacity-40`}
-                  >
-                    <p className="text-xs font-medium text-slate-500">
-                      DAY {day}
-                    </p>
+  return (
+    <button
+      key={day}
+      type="button"
+      onClick={() => loadDayReview(day)}
+      className={`rounded-xl border p-3 text-center transition ${
+        activeDay === day
+          ? "border-indigo-500 bg-indigo-50"
+          : "border-slate-200 bg-white hover:bg-slate-50"
+      }`}
+    >
+      <p className="text-xs font-medium text-slate-500">
+        DAY {day}
+      </p>
 
-                    <p className="mt-2 text-sm font-bold text-slate-800">
-                      {saved ? "Reviewed" : available ? "Pending" : "Upcoming"}
-                    </p>
+      <p className="mt-2 text-sm font-bold text-slate-800">
+        {saved ? "Reviewed" : available ? "Pending" : "Upcoming"}
+      </p>
 
-                    {saved && (
-                      <CheckCircle2 className="mx-auto mt-2 h-5 w-5 text-emerald-600" />
-                    )}
-                  </button>
-                );
-              })}
+      {saved && (
+        <CheckCircle2 className="mx-auto mt-2 h-5 w-5 text-emerald-600" />
+      )}
+    </button>
+  );
+})}
             </div>
 
             <p className="mt-4 text-xs text-slate-500">
-              Current trial day: {currentDay === 0 ? "Not started" : `Day ${currentDay}`}
+              Current trial day:{" "}
+              {currentDay === 0 ? "Not started" : `Day ${currentDay}`}
             </p>
           </div>
 
-          {/* Day Evaluation */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-bold text-slate-800">
                   Day {activeDay} Evaluation
                 </h2>
+
                 <p className="mt-1 text-xs text-slate-500">
-                  Mark the criteria based on the intern's performance.
+                  Mark all criteria based on the intern's performance.
                 </p>
               </div>
 
@@ -641,12 +666,12 @@ export default function TrialEvaluation() {
                       selectedTrial.decision !== "Pending" ||
                       activeDay > currentDay
                     }
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setEvaluation((previous) => ({
                         ...previous,
                         [item.key]: e.target.checked,
-                      }))
-                    }
+                      }));
+                    }}
                     className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
 
@@ -674,24 +699,37 @@ export default function TrialEvaluation() {
                 className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-50"
               />
             </div>
-{selectedTrial.decision === "Pending" && (
-  <button
-    type="button"
-    onClick={saveDayReview}
-    disabled={saving || activeDay > currentDay}
-    className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
-  >
-    {saving ? (
-      <LoaderCircle className="h-4 w-4 animate-spin" />
-    ) : (
-      <Save className="h-4 w-4" />
-    )}
-    Save Day {activeDay} Evaluation
-  </button>
-)}
+
+            {selectedTrial.decision === "Pending" && (
+              <>
+                {!allCriteriaChecked && activeDay <= currentDay && (
+                  <p className="mt-3 text-xs text-amber-600">
+                    Please tick all {DAY_CRITERIA[activeDay].length} criteria to enable saving.
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={saveDayReview}
+                  disabled={
+                    saving ||
+                    activeDay > currentDay ||
+                    !allCriteriaChecked
+                  }
+                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {saving ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+
+                  Save Day {activeDay} Evaluation
+                </button>
+              </>
+            )}
           </div>
 
-          {/* Attendance Evidence */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2">
               <CalendarCheck className="h-5 w-5 text-indigo-600" />
@@ -715,6 +753,7 @@ export default function TrialEvaluation() {
                       <th className="px-3 py-3">Status</th>
                     </tr>
                   </thead>
+
                   <tbody>
                     {attendance.map((item) => (
                       <tr
@@ -724,16 +763,19 @@ export default function TrialEvaluation() {
                         <td className="px-3 py-3 text-slate-700">
                           {formatDate(item.dateKey)}
                         </td>
+
                         <td className="px-3 py-3 text-slate-600">
                           {item.clockInAt
                             ? new Date(item.clockInAt).toLocaleTimeString("en-IN")
                             : "-"}
                         </td>
+
                         <td className="px-3 py-3 text-slate-600">
                           {item.clockOutAt
                             ? new Date(item.clockOutAt).toLocaleTimeString("en-IN")
                             : "-"}
                         </td>
+
                         <td className="px-3 py-3">
                           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
                             {item.status || "Not available"}
@@ -747,7 +789,6 @@ export default function TrialEvaluation() {
             )}
           </div>
 
-          {/* Daily Reports Evidence */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-2">
               <FileText className="h-5 w-5 text-indigo-600" />
@@ -828,7 +869,6 @@ export default function TrialEvaluation() {
             )}
           </div>
 
-          {/* Final Decision */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-center gap-2">
               <ClipboardCheck className="h-5 w-5 text-indigo-600" />
@@ -842,9 +882,11 @@ export default function TrialEvaluation() {
                 <p className="font-semibold text-slate-800">
                   Trial {selectedTrial.decision}
                 </p>
+
                 <p className="mt-1 text-sm text-slate-500">
                   Reviewed on {formatDate(selectedTrial.reviewedAt)}
                 </p>
+
                 {selectedTrial.feedback && (
                   <p className="mt-3 text-sm text-slate-600">
                     {selectedTrial.feedback}
@@ -947,9 +989,12 @@ function InfoCard({ icon: Icon, label, value }) {
         <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
           <Icon className="h-5 w-5" />
         </div>
+
         <div>
           <p className="text-xs text-slate-500">{label}</p>
-          <p className="mt-1 text-sm font-bold text-slate-800">{value}</p>
+          <p className="mt-1 text-sm font-bold text-slate-800">
+            {value}
+          </p>
         </div>
       </div>
     </div>
@@ -963,14 +1008,17 @@ function AlertMessage({ type, message }) {
     info: "bg-indigo-50 text-indigo-700 border-indigo-100",
   };
 
-  const Icon = type === "error"
-    ? AlertCircle
-    : type === "success"
-      ? CheckCircle2
-      : MessageSquare;
+  const Icon =
+    type === "error"
+      ? AlertCircle
+      : type === "success"
+        ? CheckCircle2
+        : MessageSquare;
 
   return (
-    <div className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${styles[type]}`}>
+    <div
+      className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${styles[type]}`}
+    >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" />
       <span>{message}</span>
     </div>

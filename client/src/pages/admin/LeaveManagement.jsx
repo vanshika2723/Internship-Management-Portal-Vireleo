@@ -4,6 +4,7 @@ import {
   getAllLeaves,
   reviewLeave,
 } from "../../services/leaveService";
+
 import {
   CalendarDays,
   CheckCircle,
@@ -17,6 +18,7 @@ export default function LeaveManagement() {
   const [leaves, setLeaves] = useState([]);
   const [filter, setFilter] = useState("All");
   const [comments, setComments] = useState({});
+  const [exemptions, setExemptions] = useState({});
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState("");
   const [error, setError] = useState("");
@@ -25,12 +27,20 @@ export default function LeaveManagement() {
   const fetchLeaves = async () => {
     try {
       setLoading(true);
+
       const res = await getAllLeaves();
-    setLeaves(Array.isArray(res.data) ? res.data : res.data.leaves || []);
+
+      setLeaves(
+        Array.isArray(res.data)
+          ? res.data
+          : res.data.leaves || []
+      );
+
       setError("");
     } catch (err) {
       setError(
-        err.response?.data?.message || "Failed to load leave applications."
+        err.response?.data?.message ||
+          "Failed to load leave applications."
       );
     } finally {
       setLoading(false);
@@ -57,14 +67,31 @@ export default function LeaveManagement() {
       await reviewLeave(id, {
         status,
         adminComment: comment,
+        weeklyRequirementExemption:
+          status === "Approved"
+            ? exemptions[id] === true
+            : false,
       });
 
-      setSuccess(`Leave application ${status.toLowerCase()} successfully.`);
-      setComments((prev) => ({ ...prev, [id]: "" }));
+      setSuccess(
+        `Leave application ${status.toLowerCase()} successfully.`
+      );
+
+      setComments((prev) => ({
+        ...prev,
+        [id]: "",
+      }));
+
+      setExemptions((prev) => ({
+        ...prev,
+        [id]: false,
+      }));
+
       await fetchLeaves();
     } catch (err) {
       setError(
-        err.response?.data?.message || "Unable to update leave application."
+        err.response?.data?.message ||
+          "Unable to update leave application."
       );
     } finally {
       setProcessing("");
@@ -78,16 +105,26 @@ export default function LeaveManagement() {
 
   const stats = {
     total: leaves.length,
-    pending: leaves.filter((l) => l.status === "Pending").length,
-    approved: leaves.filter((l) => l.status === "Approved").length,
-    rejected: leaves.filter((l) => l.status === "Rejected").length,
+    pending: leaves.filter(
+      (leave) => leave.status === "Pending"
+    ).length,
+    approved: leaves.filter(
+      (leave) => leave.status === "Approved"
+    ).length,
+    rejected: leaves.filter(
+      (leave) => leave.status === "Rejected"
+    ).length,
   };
 
   const getStatusStyle = (status) => {
-    if (status === "Approved")
+    if (status === "Approved") {
       return "bg-emerald-50 text-emerald-700";
-    if (status === "Rejected")
+    }
+
+    if (status === "Rejected") {
       return "bg-red-50 text-red-700";
+    }
+
     return "bg-amber-50 text-amber-700";
   };
 
@@ -100,12 +137,14 @@ export default function LeaveManagement() {
 
   return (
     <div className="space-y-6">
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Leave Management
           </h1>
+
           <p className="text-sm text-slate-500 mt-1">
             Review and manage intern leave applications.
           </p>
@@ -113,7 +152,8 @@ export default function LeaveManagement() {
 
         <button
           onClick={fetchLeaves}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50"
+          disabled={loading}
+          className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           <RefreshCw size={16} />
           Refresh
@@ -170,12 +210,18 @@ export default function LeaveManagement() {
             >
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-slate-500">{item.label}</p>
+                  <p className="text-sm text-slate-500">
+                    {item.label}
+                  </p>
+
                   <h2 className="text-2xl font-bold text-slate-900 mt-2">
                     {item.value}
                   </h2>
                 </div>
-                <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${item.color}`}>
+
+                <div
+                  className={`w-11 h-11 rounded-xl flex items-center justify-center ${item.color}`}
+                >
                   <Icon size={21} />
                 </div>
               </div>
@@ -186,32 +232,39 @@ export default function LeaveManagement() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
-        {["All", "Pending", "Approved", "Rejected"].map((status) => (
-          <button
-            key={status}
-            onClick={() => setFilter(status)}
-            className={`px-4 py-2 rounded-xl text-sm font-medium transition ${
-              filter === status
-                ? "bg-indigo-600 text-white"
-                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            {status}
-          </button>
-        ))}
+        {["All", "Pending", "Approved", "Rejected"].map(
+          (status) => (
+            <button
+              key={status}
+              onClick={() => setFilter(status)}
+              className={`px-4 py-2 rounded-xl text-sm font-medium transition ${
+                filter === status
+                  ? "bg-indigo-600 text-white"
+                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {status}
+            </button>
+          )
+        )}
       </div>
 
-      {/* Leave Cards */}
+      {/* Leave Applications */}
       {loading ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-slate-500">
           Loading leave applications...
         </div>
       ) : filteredLeaves.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center">
-          <CalendarDays className="mx-auto text-slate-300 mb-3" size={36} />
+          <CalendarDays
+            className="mx-auto text-slate-300 mb-3"
+            size={36}
+          />
+
           <h3 className="font-semibold text-slate-800">
             No leave applications found
           </h3>
+
           <p className="text-sm text-slate-500 mt-1">
             Applications will appear here when interns submit them.
           </p>
@@ -227,8 +280,11 @@ export default function LeaveManagement() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="font-semibold text-slate-900">
-                    {leave.internId?.fullName || "Intern"}
+                    {leave.internId?.fullName ||
+                      leave.internId?.name ||
+                      "Intern"}
                   </h3>
+
                   <p className="text-sm text-slate-500 mt-1">
                     {leave.internId?.email || ""}
                   </p>
@@ -243,10 +299,13 @@ export default function LeaveManagement() {
                 </span>
               </div>
 
-              {/* Leave details */}
+              {/* Leave Details */}
               <div className="bg-slate-50 rounded-xl p-4 space-y-2">
                 <p className="text-sm">
-                  <span className="text-slate-500">Leave type: </span>
+                  <span className="text-slate-500">
+                    Leave type:{" "}
+                  </span>
+
                   <span className="font-medium text-slate-800">
                     {leave.leaveType}
                   </span>
@@ -254,6 +313,7 @@ export default function LeaveManagement() {
 
                 <p className="text-sm">
                   <span className="text-slate-500">From: </span>
+
                   <span className="font-medium text-slate-800">
                     {formatDate(leave.startDate)}
                   </span>
@@ -261,31 +321,75 @@ export default function LeaveManagement() {
 
                 <p className="text-sm">
                   <span className="text-slate-500">To: </span>
+
                   <span className="font-medium text-slate-800">
                     {formatDate(leave.endDate)}
                   </span>
                 </p>
 
                 <div className="pt-2 border-t border-slate-200">
-                  <p className="text-xs text-slate-500 mb-1">Reason</p>
-                  <p className="text-sm text-slate-700">{leave.reason}</p>
+                  <p className="text-xs text-slate-500 mb-1">
+                    Reason
+                  </p>
+
+                  <p className="text-sm text-slate-700">
+                    {leave.reason}
+                  </p>
                 </div>
               </div>
 
               {/* Admin Comment */}
               {leave.adminComment && (
                 <div className="flex gap-2 bg-indigo-50 text-indigo-700 rounded-xl p-3 text-sm">
-                  <MessageSquare size={16} className="shrink-0 mt-0.5" />
+                  <MessageSquare
+                    size={16}
+                    className="shrink-0 mt-0.5"
+                  />
+
                   <div>
-                    <p className="font-medium">Admin Comment</p>
-                    <p className="mt-1">{leave.adminComment}</p>
+                    <p className="font-medium">
+                      Admin Comment
+                    </p>
+
+                    <p className="mt-1">
+                      {leave.adminComment}
+                    </p>
                   </div>
                 </div>
               )}
 
+              {/* Approved Weekly Exemption */}
+              {leave.status === "Approved" &&
+                leave.weeklyRequirementExemption && (
+                  <div className="bg-emerald-50 text-emerald-700 rounded-xl p-3 text-sm font-medium">
+                    ✓ Weekly Requirement Exemption Approved
+                  </div>
+                )}
+
               {/* Pending Actions */}
               {leave.status === "Pending" && (
                 <div className="space-y-3">
+
+                  {/* Weekly Requirement Exemption */}
+                  <label className="flex items-center gap-3 p-3 bg-emerald-50 border border-emerald-100 rounded-xl cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={exemptions[leave._id] || false}
+                      onChange={(e) =>
+                        setExemptions((prev) => ({
+                          ...prev,
+                          [leave._id]: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+
+                    <span className="text-sm font-medium text-emerald-800">
+                      Exempt intern from weekly requirements for this leave
+                    </span>
+                  </label>
+
+                  {/* Admin Comment */}
                   <textarea
                     rows={2}
                     value={comments[leave._id] || ""}
@@ -299,19 +403,27 @@ export default function LeaveManagement() {
                     className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
                   />
 
+                  {/* Actions */}
                   <div className="flex flex-col sm:flex-row gap-3">
                     <button
                       disabled={processing === leave._id}
-                      onClick={() => handleReview(leave._id, "Approved")}
+                      onClick={() =>
+                        handleReview(leave._id, "Approved")
+                      }
                       className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
                     >
                       <CheckCircle size={17} />
-                      Approve Leave
+
+                      {processing === leave._id
+                        ? "Processing..."
+                        : "Approve Leave"}
                     </button>
 
                     <button
                       disabled={processing === leave._id}
-                      onClick={() => handleReview(leave._id, "Rejected")}
+                      onClick={() =>
+                        handleReview(leave._id, "Rejected")
+                      }
                       className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-red-50 text-red-700 rounded-xl text-sm font-medium hover:bg-red-100 disabled:opacity-50"
                     >
                       <XCircle size={17} />

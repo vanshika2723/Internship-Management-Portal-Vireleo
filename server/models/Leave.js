@@ -51,6 +51,10 @@ const leaveSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    weeklyRequirementExemption: {
+  type: Boolean,
+  default: false,
+},
   },
   { timestamps: true }
 );

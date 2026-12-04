@@ -202,8 +202,8 @@ export default function DailyTaskReviews() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl space-y-7">
+    <div className="min-h-screen w-full bg-slate-50 px-3 py-5 sm:px-4 lg:px-5">
+      <div className="w-full max-w-none space-y-7">
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -222,10 +222,12 @@ export default function DailyTaskReviews() {
 
           <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">
             <CalendarDays size={17} className="text-indigo-500" />
-            <span>{new Date().toLocaleDateString("en-IN", {
-              month: "long",
-              year: "numeric",
-            })}</span>
+            <span>
+              {new Date().toLocaleDateString("en-IN", {
+                month: "long",
+                year: "numeric",
+              })}
+            </span>
           </div>
         </div>
 
@@ -626,7 +628,7 @@ export default function DailyTaskReviews() {
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">
                     Feedback to Intern
-                    <span className="ml-1 text-slate-400 font-normal">
+                    <span className="ml-1 font-normal text-slate-400">
                       (required for revision/rejection)
                     </span>
                   </label>

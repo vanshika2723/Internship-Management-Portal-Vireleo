@@ -9,7 +9,6 @@ import {
   Loader2,
   CalendarDays,
   Building2,
-  ArrowLeft,
 } from "lucide-react";
 
 const API =
@@ -39,9 +38,7 @@ export default function VerifyCertificate() {
 
     try {
       const response = await fetch(
-        `${API}/certificates/verify/${encodeURIComponent(
-          id.trim()
-        )}`
+        `${API}/certificates/verify/${encodeURIComponent(id.trim())}`
       );
 
       const data = await response.json();
@@ -65,6 +62,8 @@ export default function VerifyCertificate() {
   };
 
   useEffect(() => {
+    setCertificateId(urlCertificateId || "");
+
     if (urlCertificateId) {
       verifyCertificate(urlCertificateId);
     }
@@ -84,6 +83,8 @@ export default function VerifyCertificate() {
     e.preventDefault();
     verifyCertificate(certificateId);
   };
+
+  const isRevoked = certificate?.status === "Revoked";
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-10">
@@ -121,7 +122,7 @@ export default function VerifyCertificate() {
                 type="text"
                 value={certificateId}
                 onChange={(e) => setCertificateId(e.target.value)}
-                placeholder="Enter certificate ID (e.g. VIR-2026-XXXXXXXX)"
+                placeholder="Enter your certificate ID"
                 className="min-w-0 flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
               />
 
@@ -147,15 +148,16 @@ export default function VerifyCertificate() {
           )}
         </div>
 
-        {/* Result */}
+        {/* Verification Result */}
         {searched && certificate && (
           <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
+            {/* Status */}
             <div
               className={`flex items-center gap-4 border-b p-6 ${
                 certificate.valid
                   ? "border-green-100 bg-green-50"
-                  : certificate.status === "Revoked"
+                  : isRevoked
                   ? "border-red-100 bg-red-50"
                   : "border-slate-200 bg-slate-100"
               }`}
@@ -176,7 +178,7 @@ export default function VerifyCertificate() {
                 >
                   {certificate.valid
                     ? "Certificate Verified"
-                    : certificate.status === "Revoked"
+                    : isRevoked
                     ? "Certificate Revoked"
                     : "Invalid Certificate"}
                 </h2>
@@ -184,18 +186,22 @@ export default function VerifyCertificate() {
                 <p className="mt-1 text-sm text-slate-600">
                   {certificate.valid
                     ? "This certificate is authentic and currently valid."
+                    : isRevoked
+                    ? "This certificate has been revoked and is no longer valid."
                     : certificate.message ||
-                      "This certificate is not currently valid."}
+                      "This certificate could not be verified."}
                 </p>
               </div>
             </div>
 
+            {/* Valid Certificate Details */}
             {certificate.valid && (
               <div className="space-y-5 p-6">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                     Certificate Holder
                   </p>
+
                   <h3 className="mt-1 text-2xl font-bold text-slate-900">
                     {certificate.internName}
                   </h3>
@@ -203,9 +209,16 @@ export default function VerifyCertificate() {
 
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="flex items-start gap-3">
-                    <Building2 className="mt-1 text-violet-600" size={20} />
+                    <Building2
+                      className="mt-1 text-violet-600"
+                      size={20}
+                    />
+
                     <div>
-                      <p className="text-xs text-slate-400">Department</p>
+                      <p className="text-xs text-slate-400">
+                        Department / Role
+                      </p>
+
                       <p className="mt-1 font-semibold text-slate-800">
                         {certificate.department || "Not specified"}
                       </p>
@@ -213,38 +226,35 @@ export default function VerifyCertificate() {
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <CalendarDays className="mt-1 text-violet-600" size={20} />
+                    <CalendarDays
+                      className="mt-1 text-violet-600"
+                      size={20}
+                    />
+
                     <div>
-                      <p className="text-xs text-slate-400">Issue Date</p>
+                      <p className="text-xs text-slate-400">
+                        Issue Date
+                      </p>
+
                       <p className="mt-1 font-semibold text-slate-800">
                         {formatDate(certificate.issueDate)}
                       </p>
                     </div>
                   </div>
                 </div>
-
-                <div className="rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs text-slate-400">
-                    Certificate ID
-                  </p>
-                  <p className="mt-1 break-all font-semibold text-slate-800">
-                    {certificate.certificateId}
-                  </p>
-                </div>
               </div>
             )}
 
-            {certificate.status === "Revoked" && (
+            {/* Revoked Result */}
+            {isRevoked && (
               <div className="p-6">
                 <p className="text-sm text-slate-600">
-                  This certificate has been revoked by VIRELEO and
-                  is no longer valid.
-                </p>
-                <p className="mt-2 break-all text-xs text-slate-400">
-                  Certificate ID: {certificate.certificateId}
+                  The certificate is no longer valid. Please contact
+                  VIRELEO for further clarification.
                 </p>
               </div>
             )}
+
           </div>
         )}
 
@@ -253,6 +263,7 @@ export default function VerifyCertificate() {
           <p className="text-xs text-slate-400">
             VIRELEO Internship Management Portal
           </p>
+
           <p className="mt-1 text-xs text-slate-400">
             Official Certificate Verification System
           </p>

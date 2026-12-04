@@ -1,3 +1,4 @@
+
 const express = require("express");
 const router = express.Router();
 
@@ -7,6 +8,8 @@ const {
   getMyAttendance,
   getAllAttendance,
   correctAttendance,
+  exportAttendanceExcel,
+  exportAttendancePDF,
 } = require("../controllers/attendanceController");
 
 const {
@@ -24,7 +27,21 @@ router.get("/my", getMyAttendance);
 // Admin Attendance
 router.get("/all", authorizeRoles("Admin"), getAllAttendance);
 
-// Admin Attendance Correction
+// Excel Export
+router.get(
+  "/export/excel",
+  authorizeRoles("Admin"),
+  exportAttendanceExcel
+);
+
+// PDF Export
+router.get(
+  "/export/pdf",
+  authorizeRoles("Admin"),
+  exportAttendancePDF
+);
+
+// Attendance Correction
 router.put(
   "/correct/:id",
   authorizeRoles("Admin"),

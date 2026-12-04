@@ -21,11 +21,28 @@ const notificationSchema = new mongoose.Schema(
       trim: true,
     },
 
-    type: {
-      type: String,
-      enum: ["General", "Task", "Attendance", "Weekly Progress", "Trial"],
-      default: "General",
-    },
+ 
+type: {
+  type: String,
+  enum: [
+    "General",
+    "Task",
+    "Task Assignment",
+    "Attendance",
+    "Daily Report",
+    "Weekly Progress",
+    "Weekly Deadline",
+    "Missing Requirement",
+    "Weekly Approval",
+    "Trial",
+    "Offer Letter",
+    "Certificate",
+    "Performance Feedback",
+    "Announcement",
+  ],
+  default: "General",
+},
+
 
     link: {
       type: String,

@@ -2,21 +2,44 @@
 const express = require("express");
 const router = express.Router();
 
-const { protect } = require("../middleware/authMiddleware");
+const {
+  protect,
+  authorizeRoles,
+} = require("../middleware/authMiddleware");
 
 const {
   createPerformanceReview,
   getAllPerformanceReviews,
   getMyPerformanceReviews,
+  getPerformanceAnalytics,
 } = require("../controllers/performanceReviewController");
 
-// Admin - Create evaluation
-router.post("/create", protect, createPerformanceReview);
+router.use(protect);
 
-// Admin - View all evaluations
-router.get("/all", protect, getAllPerformanceReviews);
+// Admin routes
+router.post(
+  "/create",
+  authorizeRoles("Admin"),
+  createPerformanceReview
+);
 
-// Intern - View own evaluations
-router.get("/my", protect, getMyPerformanceReviews);
+router.get(
+  "/all",
+  authorizeRoles("Admin"),
+  getAllPerformanceReviews
+);
+
+router.get(
+  "/analytics",
+  authorizeRoles("Admin"),
+  getPerformanceAnalytics
+);
+
+// Intern route
+router.get(
+  "/my",
+  authorizeRoles("Intern"),
+  getMyPerformanceReviews
+);
 
 module.exports = router;

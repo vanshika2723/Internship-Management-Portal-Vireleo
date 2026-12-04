@@ -1,5 +1,5 @@
-
 const DailyReport = require("../models/DailyReport");
+const Notification = require("../models/Notification");
 
 // Get current date in India timezone
 const getIndiaDateKey = () => {
@@ -256,6 +256,24 @@ const reviewDailyReport = async (req, res) => {
     report.reviewedAt = new Date();
 
     await report.save();
+
+    // Notify intern when report needs revision
+if (status === "Needs Revision") {
+  try {
+    await Notification.create({
+      user: report.internId,
+      title: "Daily Report Needs Revision",
+      message: adminFeedback.trim(),
+      type: "Daily Report",
+      link: "/daily-reports",
+    });
+  } catch (notificationError) {
+    console.error(
+      "DAILY REPORT NOTIFICATION ERROR:",
+      notificationError
+    );
+  }
+}
 
     return res.status(200).json({
       success: true,

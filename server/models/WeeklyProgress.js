@@ -54,6 +54,7 @@ submissionHistory: [
             "liveProjectUrl",
             "fridayVideo",
             "linkedinPost",
+            "linkedinScreenshot",
             "custom",
           ],
         },

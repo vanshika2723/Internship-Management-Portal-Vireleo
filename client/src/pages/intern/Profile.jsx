@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   User,
@@ -182,11 +181,7 @@ export default function Profile() {
         }
       );
 
-      // Read response safely for debugging
       const responseText = await response.text();
-
-      console.log("Upload HTTP Status:", response.status);
-      console.log("Upload Response:", responseText);
 
       let data;
 
@@ -337,7 +332,7 @@ export default function Profile() {
   };
 
   const inputClass =
-    "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-50";
+    "w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-violet-500 focus:ring-4 focus:ring-violet-50";
 
   const readOnlyClass =
     `${inputClass} cursor-not-allowed bg-slate-50`;
@@ -346,7 +341,7 @@ export default function Profile() {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <LoaderCircle
-          className="animate-spin text-blue-600"
+          className="animate-spin text-violet-600"
           size={28}
         />
         <span className="ml-3 text-slate-500">
@@ -359,11 +354,11 @@ export default function Profile() {
   const displayedImage = imagePreview || profile.profileImage;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 pb-10">
+    <div className="w-full max-w-none space-y-6 px-2 pb-10 sm:px-3">
 
       {/* Page Header */}
       <div>
-        <p className="text-sm font-medium text-blue-600">
+        <p className="text-sm font-medium text-violet-600">
           Account Settings
         </p>
 
@@ -377,14 +372,14 @@ export default function Profile() {
       </div>
 
       {/* Profile Card */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
         {/* Profile Header */}
-        <div className="flex flex-col gap-5 border-b border-slate-100 bg-slate-50/70 p-6 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-5 border-b border-slate-100 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:p-6">
 
           {/* Profile Image */}
           <div className="relative h-24 w-24 shrink-0">
-            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-blue-100 text-blue-600 shadow-sm">
+            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-violet-100 text-violet-600 shadow-sm">
               {displayedImage ? (
                 <img
                   src={displayedImage}
@@ -398,7 +393,7 @@ export default function Profile() {
 
             <label
               htmlFor="profileImageInput"
-              className="absolute bottom-0 right-0 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-blue-600 text-white shadow transition hover:bg-blue-700"
+              className="absolute bottom-0 right-0 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-violet-600 text-white shadow transition hover:bg-violet-700"
               title="Change profile photo"
             >
               <Camera size={15} />
@@ -433,12 +428,11 @@ export default function Profile() {
 
             {selectedImage && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-
                 <button
                   type="button"
                   onClick={handleImageUpload}
                   disabled={imageUploading}
-                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-violet-700 disabled:opacity-60"
                 >
                   {imageUploading ? (
                     <>
@@ -493,7 +487,7 @@ export default function Profile() {
         </div>
 
         {/* Profile Form */}
-        <form onSubmit={handleSubmit} className="space-y-6 p-6">
+        <form onSubmit={handleSubmit} className="space-y-6 p-4 sm:p-6">
 
           {message && (
             <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
@@ -633,7 +627,6 @@ export default function Profile() {
 
           {/* Internship Information */}
           <div className="border-t border-slate-100 pt-6">
-
             <h3 className="mb-4 text-sm font-semibold text-slate-800">
               Internship Information
             </h3>
@@ -707,7 +700,6 @@ export default function Profile() {
 
           {/* Professional Links */}
           <div className="border-t border-slate-100 pt-6">
-
             <h3 className="mb-4 text-sm font-semibold text-slate-800">
               Professional Links
             </h3>
@@ -762,11 +754,10 @@ export default function Profile() {
 
           {/* Save Profile */}
           <div className="flex justify-end border-t border-slate-100 pt-5">
-
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving ? (
                 <>
@@ -788,10 +779,10 @@ export default function Profile() {
       </div>
 
       {/* Change Password Card */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
 
-        <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/70 p-6">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
+        <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50/70 p-4 sm:p-6">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-100 text-violet-600">
             <LockKeyhole size={23} />
           </div>
 
@@ -808,9 +799,8 @@ export default function Profile() {
 
         <form
           onSubmit={handlePasswordChange}
-          className="space-y-5 p-6"
+          className="space-y-5 p-4 sm:p-6"
         >
-
           {passwordMessage && (
             <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
               <CheckCircle2 size={18} />
@@ -891,11 +881,10 @@ export default function Profile() {
           </div>
 
           <div className="flex justify-end border-t border-slate-100 pt-5">
-
             <button
               type="submit"
               disabled={passwordSaving}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {passwordSaving ? (
                 <>

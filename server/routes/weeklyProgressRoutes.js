@@ -7,11 +7,14 @@ const {
   authorizeRoles,
 } = require("../middleware/authMiddleware");
 
+const uploadWeeklyProgress = require("../middleware/weeklyProgressUpload");
+
 const {
   submitWeeklyProgress,
   getMyWeeklyProgress,
   getAllWeeklyProgress,
   reviewWeeklyProgress,
+  saveWeeklyProgressUpload,
 } = require("../controllers/weeklyProgressController");
 
 // All routes require login
@@ -22,6 +25,14 @@ router.post(
   "/submit",
   authorizeRoles("Intern"),
   submitWeeklyProgress
+);
+
+// Friday video and LinkedIn screenshot upload
+router.post(
+  "/upload-proof",
+  authorizeRoles("Intern"),
+  uploadWeeklyProgress,
+  saveWeeklyProgressUpload
 );
 
 router.get(

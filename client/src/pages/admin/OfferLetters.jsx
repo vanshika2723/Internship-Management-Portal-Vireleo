@@ -638,13 +638,15 @@ export default function OfferLetters() {
                     name="expectedEndDate"
                     value={form.expectedEndDate}
                     onChange={updateForm}
-                    min={
-                      selectedIntern.startDate
-                        ? new Date(selectedIntern.startDate)
-                            .toISOString()
-                            .slice(0, 10)
-                        : undefined
-                    }
+                  min={
+  selectedIntern.startDate
+    ? (() => {
+        const date = new Date(selectedIntern.startDate);
+        date.setDate(date.getDate() + 1);
+        return date.toISOString().slice(0, 10);
+      })()
+    : undefined
+}
                     className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-indigo-400"
                   />
                 </div>

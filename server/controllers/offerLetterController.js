@@ -1,6 +1,6 @@
 
 const crypto = require("crypto");
-
+const Notification = require("../models/Notification");
 const OfferLetter = require("../models/OfferLetter");
 const TrialReview = require("../models/TrialReview");
 const User = require("../models/User");
@@ -138,7 +138,21 @@ exports.issueOfferLetter = async (req, res) => {
       await OfferLetter.findByIdAndDelete(offerLetter._id);
       throw auditError;
     }
-
+    // Notify intern about issued offer letter
+    try {
+      await Notification.create({
+        user: intern._id,
+        title: "Offer Letter Issued 🎉",
+        message: `Congratulations! Your offer letter has been issued successfully. Reference No: ${offerLetter.referenceNo}. You can now view and download your offer letter.`,
+        type: "Offer Letter",
+        link: "/offer-letters",
+      });
+    } catch (notificationError) {
+      console.error(
+        "OFFER LETTER NOTIFICATION ERROR:",
+        notificationError
+      );
+    }
     res.status(201).json({
       message: "Offer letter issued successfully",
       offerLetter,

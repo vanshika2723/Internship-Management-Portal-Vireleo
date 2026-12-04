@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const holidaySchema = new mongoose.Schema(
@@ -17,6 +18,12 @@ const holidaySchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: "",
+    },
+
+    type: {
+      type: String,
+      enum: ["Public", "Company", "Optional"],
+      default: "Company",
     },
 
     createdBy: {

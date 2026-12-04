@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Link as LinkIcon,
   FileText,
+  Upload,
 } from "lucide-react";
 
 const API_URL =
@@ -36,8 +37,9 @@ const initialForm = {
 const requirementLabels = {
   githubUrl: "Final GitHub Repository URL",
   liveProjectUrl: "Final Live Project URL",
-  fridayVideo: "Friday Working Video URL",
+  fridayVideo: "Friday Working Video",
   linkedinPost: "LinkedIn Post URL",
+  linkedinScreenshot: "LinkedIn Post Screenshot",
   custom: "Additional Requirement",
 };
 
@@ -46,6 +48,7 @@ const requirementIcons = {
   liveProjectUrl: Globe,
   fridayVideo: Video,
   linkedinPost: ExternalLink,
+  linkedinScreenshot: FileText,
   custom: LinkIcon,
 };
 
@@ -62,6 +65,7 @@ export default function Tasks() {
 
   const [selectedWeeklyTask, setSelectedWeeklyTask] = useState(null);
   const [weeklyForm, setWeeklyForm] = useState({});
+  const [uploadingType, setUploadingType] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [weeklySubmitting, setWeeklySubmitting] = useState(false);
@@ -154,15 +158,14 @@ export default function Tasks() {
   const getSubmission = (taskId, day) => {
     return submissions.find(
       (item) =>
-        (item.weeklyTask?._id || item.weeklyTask) === taskId &&
+        String(item.weeklyTask?._id || item.weeklyTask) === String(taskId) &&
         item.day === day
     );
   };
 
   const getWeeklyProgress = (taskId) => {
     return weeklyProgress.find((item) => {
-      const progressTaskId =
-        item.weeklyTask?._id || item.weeklyTask;
+      const progressTaskId = item.weeklyTask?._id || item.weeklyTask;
 
       return String(progressTaskId) === String(taskId);
     });
@@ -208,6 +211,7 @@ export default function Tasks() {
 
     setSelectedWeeklyTask(task);
     setWeeklyForm(values);
+    setUploadingType("");
     setSuccess("");
     setError("");
   };
@@ -224,6 +228,103 @@ export default function Tasks() {
       ...previous,
       [requirementType]: value,
     }));
+  };
+
+  const handleWeeklyFileUpload = async (requirementType, file) => {
+    if (!file || !selectedWeeklyTask) return;
+
+    if (!["fridayVideo", "linkedinScreenshot"].includes(requirementType)) {
+      setError("This file upload type is not supported.");
+      return;
+    }
+
+    const isVideo = requirementType === "fridayVideo";
+
+    const requirement = selectedWeeklyTask.weeklyRequirements?.find(
+      (item) => item.requirementType === requirementType
+    );
+
+    const allowedFormats = (
+      requirement?.allowedFileTypes?.length
+        ? requirement.allowedFileTypes
+        : isVideo
+          ? selectedWeeklyTask.videoSettings?.allowedFileTypes || [
+              "mp4",
+              "mov",
+              "webm",
+            ]
+          : ["jpg", "jpeg", "png", "webp"]
+    ).map((format) =>
+      String(format)
+        .toLowerCase()
+        .replace(/^\./, "")
+        .replace(/^video\//, "")
+        .replace(/^image\//, "")
+    );
+
+    const extension = file.name.split(".").pop().toLowerCase();
+
+    if (!allowedFormats.includes(extension)) {
+      setError(`Allowed file formats: ${allowedFormats.join(", ")}`);
+      return;
+    }
+
+    const maxSizeMB = isVideo
+      ? selectedWeeklyTask.videoSettings?.maxFileSizeMB || 100
+      : requirement?.maxFileSizeMB || 5;
+
+    if (file.size > maxSizeMB * 1024 * 1024) {
+      setError(`File size must not exceed ${maxSizeMB} MB.`);
+      return;
+    }
+
+    setUploadingType(requirementType);
+    setError("");
+    setSuccess("");
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const uploadUrl = new URL(
+        `${API_URL}/weekly-progress/upload-proof`
+      );
+
+      uploadUrl.searchParams.set("weeklyTaskId", selectedWeeklyTask._id);
+      uploadUrl.searchParams.set("requirementType", requirementType);
+
+      const response = await fetch(uploadUrl.toString(), {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "File upload failed.");
+      }
+
+      const uploadedUrl = data.file?.url;
+
+      if (!uploadedUrl) {
+        throw new Error("Uploaded file URL was not received.");
+      }
+
+      handleWeeklyChange(requirementType, uploadedUrl);
+
+      setSuccess(
+        isVideo
+          ? "Friday video uploaded successfully."
+          : "LinkedIn screenshot uploaded successfully."
+      );
+    } catch (err) {
+      setError(err.message || "File upload failed.");
+    } finally {
+      setUploadingType("");
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -274,32 +375,56 @@ export default function Tasks() {
 
     if (!selectedWeeklyTask) return;
 
+    if (uploadingType) {
+      setError("Please wait until the file upload is complete.");
+      return;
+    }
+
+    const requirements = selectedWeeklyTask.weeklyRequirements || [];
+
+    const missingRequired = requirements.find((requirement) => {
+      if (!requirement.isMandatory) return false;
+
+      const value = weeklyForm[requirement.requirementType];
+
+      return !value || !value.trim();
+    });
+
+    if (missingRequired) {
+      setError(
+        `Please complete the mandatory requirement: ${getRequirementLabel(
+          missingRequired
+        )}.`
+      );
+      return;
+    }
+
     setWeeklySubmitting(true);
     setError("");
     setSuccess("");
 
     try {
       const submittedRequirements = Object.entries(weeklyForm)
-        .filter(([, value]) => value.trim() !== "")
+        .filter(
+          ([, value]) =>
+            typeof value === "string" && value.trim() !== ""
+        )
         .map(([requirementType, value]) => ({
           requirementType,
           value: value.trim(),
         }));
 
-      const response = await fetch(
-        `${API_URL}/weekly-progress/submit`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            weeklyTaskId: selectedWeeklyTask._id,
-            submittedRequirements,
-          }),
-        }
-      );
+      const response = await fetch(`${API_URL}/weekly-progress/submit`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          weeklyTaskId: selectedWeeklyTask._id,
+          submittedRequirements,
+        }),
+      });
 
       const data = await response.json();
 
@@ -324,7 +449,6 @@ export default function Tasks() {
     }
   };
 
-  // Status colors
   const getStatusStyle = (status) => {
     switch (status) {
       case "Accepted":
@@ -345,7 +469,6 @@ export default function Tasks() {
     }
   };
 
-  // Display Submitted as Pending Review
   const getDisplayStatus = (status) => {
     return status === "Submitted" ? "Pending Review" : status;
   };
@@ -358,20 +481,24 @@ export default function Tasks() {
     );
   };
 
+  const inputClass =
+    "w-full rounded-xl border border-slate-200 bg-white p-3 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100";
+
   return (
-    <div className="min-h-screen bg-slate-50 p-6 md:p-8">
-      <div className="mx-auto max-w-6xl">
+    <div className="min-h-screen w-full bg-slate-50 px-3 py-5 sm:px-4 md:px-5 lg:px-6">
+      <div className="w-full max-w-none space-y-6">
+
         {/* Header */}
-        <div className="mb-8">
+        <div className="mb-6">
           <p className="mb-2 text-sm font-medium text-violet-600">
             Intern Workspace
           </p>
 
-          <h1 className="text-3xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
             My Weekly Tasks
           </h1>
 
-          <p className="mt-2 text-slate-500">
+          <p className="mt-2 text-sm text-slate-500 sm:text-base">
             Complete your daily tasks and submit your weekly progress for
             Admin review.
           </p>
@@ -379,23 +506,23 @@ export default function Tasks() {
 
         {/* Success Message */}
         {success && (
-          <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-700">
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-700">
             <CheckCircle size={20} />
             {success}
           </div>
         )}
 
-        {/* Error Message */}
+        {/* General Error */}
         {error && !selectedTask && !selectedWeeklyTask && (
-          <div className="mb-5 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-red-600">
+          <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-red-600">
             <AlertCircle size={20} />
             {error}
           </div>
         )}
 
-        {/* Summary */}
-        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+        {/* Summary Cards */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-violet-100 p-3 text-violet-600">
                 <ClipboardList size={22} />
@@ -412,7 +539,7 @@ export default function Tasks() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
                 <CalendarDays size={22} />
@@ -460,7 +587,7 @@ export default function Tasks() {
 
         {/* Weekly Task Cards */}
         {!loading && tasks.length > 0 && (
-          <div className="space-y-6">
+          <div className="w-full space-y-6">
             {tasks.map((task) => {
               const progress = getWeeklyProgress(task._id);
               const requirements = task.weeklyRequirements || [];
@@ -469,17 +596,17 @@ export default function Tasks() {
               return (
                 <div
                   key={task._id}
-                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                  className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
                 >
                   {/* Task Header */}
-                  <div className="border-b border-slate-100 p-6">
+                  <div className="border-b border-slate-100 p-5 sm:p-6">
                     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                      <div>
+                      <div className="min-w-0">
                         <span className="inline-flex rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700">
                           {task.weekLabel || `Week ${task.weekNumber || ""}`}
                         </span>
 
-                        <h2 className="mt-3 text-xl font-bold text-slate-900">
+                        <h2 className="mt-3 break-words text-xl font-bold text-slate-900">
                           {task.title}
                         </h2>
 
@@ -490,12 +617,11 @@ export default function Tasks() {
                         )}
                       </div>
 
-                      <div className="shrink-0 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
+                      <div className="w-fit shrink-0 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">
                         {task.status}
                       </div>
                     </div>
 
-                    {/* Weekly Instructions */}
                     {task.instructions && (
                       <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50 p-4">
                         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-violet-800">
@@ -524,7 +650,7 @@ export default function Tasks() {
                   </div>
 
                   {/* Daily Tasks */}
-                  <div className="p-6">
+                  <div className="p-5 sm:p-6">
                     <h3 className="mb-4 font-semibold text-slate-800">
                       Daily Plan
                     </h3>
@@ -656,7 +782,7 @@ export default function Tasks() {
                   </div>
 
                   {/* Weekly Progress Section */}
-                  <div className="border-t border-slate-100 bg-violet-50/40 p-6">
+                  <div className="border-t border-slate-100 bg-violet-50/40 p-5 sm:p-6">
                     <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                       <div>
                         <h3 className="text-lg font-bold text-slate-900">
@@ -718,7 +844,9 @@ export default function Tasks() {
                                 "mov",
                                 "webm",
                               ])
-                                .map((type) => type.replace(".", "").toUpperCase())
+                                .map((type) =>
+                                  type.replace(".", "").toUpperCase()
+                                )
                                 .join(", ")}
                             </p>
                           </div>
@@ -787,7 +915,7 @@ export default function Tasks() {
 
         {/* Daily Submission Form */}
         {selectedTask && (
-          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-6 flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-violet-600">
@@ -834,7 +962,7 @@ export default function Tasks() {
                   required
                   rows={3}
                   placeholder="Describe the work you completed today..."
-                  className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                  className={inputClass}
                 />
               </div>
 
@@ -849,7 +977,7 @@ export default function Tasks() {
                   onChange={handleChange}
                   rows={2}
                   placeholder="What are you currently working on?"
-                  className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-500"
+                  className={inputClass}
                 />
               </div>
 
@@ -865,7 +993,7 @@ export default function Tasks() {
                   required
                   rows={3}
                   placeholder="What did you learn today?"
-                  className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-500"
+                  className={inputClass}
                 />
               </div>
 
@@ -880,7 +1008,7 @@ export default function Tasks() {
                   onChange={handleChange}
                   rows={2}
                   placeholder="Mention any challenges or write None."
-                  className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-500"
+                  className={inputClass}
                 />
               </div>
 
@@ -895,7 +1023,7 @@ export default function Tasks() {
                   onChange={handleChange}
                   rows={2}
                   placeholder="What will you work on next?"
-                  className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-500"
+                  className={inputClass}
                 />
               </div>
 
@@ -912,7 +1040,7 @@ export default function Tasks() {
                     value={form.githubUrl}
                     onChange={handleChange}
                     placeholder="https://github.com/username/project"
-                    className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-500"
+                    className={inputClass}
                   />
                 </div>
 
@@ -928,7 +1056,7 @@ export default function Tasks() {
                     value={form.liveProjectUrl}
                     onChange={handleChange}
                     placeholder="https://your-project.vercel.app"
-                    className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-500"
+                    className={inputClass}
                   />
                 </div>
               </div>
@@ -944,7 +1072,7 @@ export default function Tasks() {
                   value={form.evidence}
                   onChange={handleChange}
                   placeholder="Paste an accessible evidence link (optional)"
-                  className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-violet-500"
+                  className={inputClass}
                 />
               </div>
 
@@ -984,7 +1112,7 @@ export default function Tasks() {
 
         {/* Weekly Progress Form */}
         {selectedWeeklyTask && (
-          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="w-full rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-6 flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-violet-600">
@@ -996,7 +1124,7 @@ export default function Tasks() {
                 </h2>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Provide the links for all configured weekly requirements.
+                  Submit your weekly requirements, Friday video and LinkedIn proof.
                 </p>
               </div>
 
@@ -1005,6 +1133,7 @@ export default function Tasks() {
                 onClick={() => {
                   setSelectedWeeklyTask(null);
                   setError("");
+                  setUploadingType("");
                 }}
                 className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
               >
@@ -1013,8 +1142,16 @@ export default function Tasks() {
             </div>
 
             {error && (
-              <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+              <div className="mb-5 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+                <AlertCircle size={17} />
                 {error}
+              </div>
+            )}
+
+            {success && (
+              <div className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+                <CheckCircle size={17} />
+                {success}
               </div>
             )}
 
@@ -1027,45 +1164,221 @@ export default function Tasks() {
               ) : (
                 (selectedWeeklyTask.weeklyRequirements || []).map(
                   (requirement, index) => {
-                    const Icon =
-                      requirementIcons[requirement.requirementType] ||
-                      LinkIcon;
+                    const type = requirement.requirementType;
+                    const Icon = requirementIcons[type] || LinkIcon;
+
+                    const isFridayVideo = type === "fridayVideo";
+                    const isLinkedInScreenshot =
+                      type === "linkedinScreenshot";
+
+                    const isFileRequirement =
+                      isFridayVideo || isLinkedInScreenshot;
+
+                    const currentValue = weeklyForm[type] || "";
+
+                    const allowedFormats = (
+                      requirement.allowedFileTypes?.length
+                        ? requirement.allowedFileTypes
+                        : isFridayVideo
+                          ? selectedWeeklyTask.videoSettings
+                              ?.allowedFileTypes || ["mp4", "mov", "webm"]
+                          : ["jpg", "jpeg", "png", "webp"]
+                    ).map((format) =>
+                      String(format)
+                        .toLowerCase()
+                        .replace(/^\./, "")
+                        .replace(/^video\//, "")
+                        .replace(/^image\//, "")
+                    );
 
                     return (
-                      <div key={`${requirement.requirementType}-${index}`}>
-                        <label className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
-                          <Icon size={17} />
+                      <div
+                        key={`${type}-${index}`}
+                        className="rounded-xl border border-slate-200 bg-white p-4"
+                      >
+                        <label className="mb-3 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
+                          <Icon size={18} />
                           {getRequirementLabel(requirement)}
 
-                          {requirement.isMandatory && (
+                          {requirement.isMandatory ? (
                             <span className="text-red-500">*</span>
-                          )}
-
-                          {!requirement.isMandatory && (
+                          ) : (
                             <span className="text-xs font-normal text-slate-400">
                               (Optional)
                             </span>
                           )}
                         </label>
 
-                        <input
-                          type="url"
-                          value={
-                            weeklyForm[requirement.requirementType] || ""
-                          }
-                          onChange={(e) =>
-                            handleWeeklyChange(
-                              requirement.requirementType,
-                              e.target.value
-                            )
-                          }
-                          required={requirement.isMandatory}
-                          placeholder="https://..."
-                          className="w-full rounded-xl border border-slate-200 p-3 text-sm outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
-                        />
+                        {/* Friday Video */}
+                        {isFridayVideo && (
+                          <div className="space-y-4">
+                            {requirement.allowUrl !== false && (
+                              <div>
+                                <label className="mb-2 block text-xs font-medium text-slate-500">
+                                  Video URL
+                                </label>
+
+                                <input
+                                  type="url"
+                                  value={currentValue}
+                                  onChange={(e) =>
+                                    handleWeeklyChange(type, e.target.value)
+                                  }
+                                  placeholder="https://your-video-link.com"
+                                  className={inputClass}
+                                />
+                              </div>
+                            )}
+
+                            <div className="flex items-center gap-3">
+                              <div className="h-px flex-1 bg-slate-200" />
+                              <span className="text-xs font-medium text-slate-400">
+                                OR UPLOAD VIDEO
+                              </span>
+                              <div className="h-px flex-1 bg-slate-200" />
+                            </div>
+
+                            <div>
+                              <label className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-500">
+                                <Upload size={15} />
+                                Choose Friday demo video
+                              </label>
+
+                              <input
+                                type="file"
+                                accept={allowedFormats
+                                  .map((format) => `.${format}`)
+                                  .join(",")}
+                                disabled={!!uploadingType}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+
+                                  if (file) {
+                                    handleWeeklyFileUpload(type, file);
+                                  }
+
+                                  e.target.value = "";
+                                }}
+                                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-violet-700"
+                              />
+
+                              <p className="mt-2 text-xs text-slate-500">
+                                Allowed formats: {allowedFormats.join(", ")}
+                                {" · "}
+                                Maximum size:{" "}
+                                {selectedWeeklyTask.videoSettings
+                                  ?.maxFileSizeMB || 100} MB
+                              </p>
+                            </div>
+
+                            {uploadingType === type && (
+                              <div className="flex items-center gap-2 rounded-lg bg-violet-50 p-3 text-sm text-violet-700">
+                                <LoaderCircle
+                                  size={17}
+                                  className="animate-spin"
+                                />
+                                Uploading Friday video...
+                              </div>
+                            )}
+
+                            {currentValue && (
+                              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                                <div className="flex items-center gap-2 text-sm font-medium text-emerald-700">
+                                  <CheckCircle size={17} />
+                                  Video proof added
+                                </div>
+
+                                <a
+                                  href={currentValue}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mt-2 block break-all text-xs text-blue-600 underline"
+                                >
+                                  View submitted video
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* LinkedIn Screenshot */}
+                        {isLinkedInScreenshot && (
+                          <div className="space-y-3">
+                            <label className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-500">
+                              <Upload size={15} />
+                              Upload LinkedIn post screenshot
+                            </label>
+
+                            <input
+                              type="file"
+                              accept={allowedFormats
+                                .map((format) => `.${format}`)
+                                .join(",")}
+                              disabled={!!uploadingType}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+
+                                if (file) {
+                                  handleWeeklyFileUpload(type, file);
+                                }
+
+                                e.target.value = "";
+                              }}
+                              className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-violet-700"
+                            />
+
+                            <p className="text-xs text-slate-500">
+                              Allowed formats: {allowedFormats.join(", ")}
+                              {" · "}
+                              Maximum size: {requirement.maxFileSizeMB || 5} MB
+                            </p>
+
+                            {uploadingType === type && (
+                              <div className="flex items-center gap-2 rounded-lg bg-violet-50 p-3 text-sm text-violet-700">
+                                <LoaderCircle
+                                  size={17}
+                                  className="animate-spin"
+                                />
+                                Uploading LinkedIn screenshot...
+                              </div>
+                            )}
+
+                            {currentValue && (
+                              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                                <div className="flex items-center gap-2 text-sm font-medium text-emerald-700">
+                                  <CheckCircle size={17} />
+                                  Screenshot uploaded
+                                </div>
+
+                                <a
+                                  href={currentValue}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mt-2 block break-all text-xs text-blue-600 underline"
+                                >
+                                  View uploaded screenshot
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Normal URL Requirements */}
+                        {!isFileRequirement && (
+                          <input
+                            type="url"
+                            value={currentValue}
+                            onChange={(e) =>
+                              handleWeeklyChange(type, e.target.value)
+                            }
+                            required={requirement.isMandatory}
+                            placeholder="https://..."
+                            className={inputClass}
+                          />
+                        )}
 
                         {requirement.description && (
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-2 text-xs text-slate-500">
                             {requirement.description}
                           </p>
                         )}
@@ -1077,15 +1390,9 @@ export default function Tasks() {
                           </p>
                         )}
 
-                        {requirement.maxFileSizeMB && (
+                        {requirement.maxFileSizeMB && !isFridayVideo && (
                           <p className="mt-1 text-xs text-slate-500">
                             Maximum file size: {requirement.maxFileSizeMB} MB
-                          </p>
-                        )}
-
-                        {requirement.allowedFileTypes?.length > 0 && (
-                          <p className="mt-1 text-xs text-slate-500">
-                            Allowed formats: {requirement.allowedFileTypes.join(", ")}
                           </p>
                         )}
                       </div>
@@ -1099,6 +1406,7 @@ export default function Tasks() {
                   type="submit"
                   disabled={
                     weeklySubmitting ||
+                    !!uploadingType ||
                     (selectedWeeklyTask.weeklyRequirements || []).length === 0
                   }
                   className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
@@ -1107,6 +1415,11 @@ export default function Tasks() {
                     <>
                       <LoaderCircle size={18} className="animate-spin" />
                       Submitting...
+                    </>
+                  ) : uploadingType ? (
+                    <>
+                      <LoaderCircle size={18} className="animate-spin" />
+                      Uploading File...
                     </>
                   ) : (
                     <>
@@ -1121,6 +1434,7 @@ export default function Tasks() {
                   onClick={() => {
                     setSelectedWeeklyTask(null);
                     setError("");
+                    setUploadingType("");
                   }}
                   className="rounded-xl border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-600 hover:bg-slate-50"
                 >

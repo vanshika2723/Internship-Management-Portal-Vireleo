@@ -1,4 +1,4 @@
-
+const Notification = require("../models/Notification");
 const User = require("../models/User");
 const TrialReview = require("../models/TrialReview");
 const Attendance = require("../models/Attendance");
@@ -596,13 +596,50 @@ const getTrialReviewDetails = async (req, res) => {
     });
   }
 };
+const TRIAL_DAY_CRITERIA = {
+  1: ["orientation", "accessSetup", "roleUnderstanding", "firstTask"],
+  2: ["attendanceConsistency", "communication", "progressEvidence"],
+  3: [
+    "punctuality",
+    "workQuality",
+    "taskCompletion",
+    "learningAttitude",
+    "communication",
+  ],
+};
+
+
+const hasCompleteEvaluation = (dayReview) => {
+  if (!dayReview) return false;
+
+  const requiredKeys = TRIAL_DAY_CRITERIA[Number(dayReview.day)];
+  const evaluation = dayReview.evaluation;
+
+  if (!requiredKeys || !evaluation) return false;
+
+  return requiredKeys.every((key) => {
+    let value;
+
+    if (evaluation instanceof Map) {
+      value = evaluation.get(key);
+    } else if (typeof evaluation.get === "function") {
+      value = evaluation.get(key);
+    } else {
+      value = evaluation[key];
+    }
+
+    return typeof value === "boolean";
+  });
+};
 
 // Save evaluation for Day 1, Day 2 or Day 3
+
 const updateTrialDayReview = async (req, res) => {
   try {
     const { day, evaluation, feedback } = req.body;
+    const selectedDay = Number(day);
 
-    if (![1, 2, 3].includes(Number(day))) {
+    if (![1, 2, 3].includes(selectedDay)) {
       return res.status(400).json({
         success: false,
         message: "Trial day must be 1, 2 or 3",
@@ -638,48 +675,75 @@ const updateTrialDayReview = async (req, res) => {
       });
     }
 
+    // Check current trial day
     const today = new Date();
     const trialStart = new Date(trialReview.trialStartDate);
-    trialStart.setHours(0, 0, 0, 0);
 
-    const currentDay = Math.floor(
-      (new Date(today.getFullYear(), today.getMonth(), today.getDate()) -
-        new Date(trialStart.getFullYear(), trialStart.getMonth(), trialStart.getDate())) /
-        (1000 * 60 * 60 * 24)
-    ) + 1;
+    const startDate = new Date(
+      trialStart.getFullYear(),
+      trialStart.getMonth(),
+      trialStart.getDate()
+    );
 
-    if (Number(day) > currentDay) {
+    const todayDate = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate()
+    );
+
+    const currentDay =
+      Math.floor(
+        (todayDate - startDate) / (1000 * 60 * 60 * 24)
+      ) + 1;
+
+    if (selectedDay > currentDay) {
       return res.status(400).json({
         success: false,
         message: "You cannot evaluate a future trial day",
       });
     }
 
+    // Validate every required criterion
+    const requiredKeys = TRIAL_DAY_CRITERIA[selectedDay];
     const normalizedEvaluation = {};
 
-    for (const [key, value] of Object.entries(evaluation)) {
-      if (typeof value !== "boolean") {
+    for (const key of requiredKeys) {
+      if (
+        !Object.prototype.hasOwnProperty.call(evaluation, key)
+      ) {
         return res.status(400).json({
           success: false,
-          message: "Evaluation values must be true or false",
+          message: `Please complete evaluation criterion: ${key}`,
         });
       }
 
-      normalizedEvaluation[key] = value;
+      if (typeof evaluation[key] !== "boolean") {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid evaluation value for: ${key}`,
+        });
+      }
+
+      normalizedEvaluation[key] = evaluation[key];
     }
 
+    // Update existing review or create a new one
     const existingIndex = trialReview.dayReviews.findIndex(
-      (item) => item.day === Number(day)
+      (item) => Number(item.day) === selectedDay
     );
 
     const dayData = {
-      day: Number(day),
+      day: selectedDay,
       evaluation: normalizedEvaluation,
-      feedback: feedback || "",
+      feedback: typeof feedback === "string" ? feedback.trim() : "",
     };
 
     if (existingIndex >= 0) {
-      trialReview.dayReviews[existingIndex] = dayData;
+      trialReview.dayReviews[existingIndex].evaluation =
+        normalizedEvaluation;
+
+      trialReview.dayReviews[existingIndex].feedback =
+        dayData.feedback;
     } else {
       trialReview.dayReviews.push(dayData);
     }
@@ -688,11 +752,12 @@ const updateTrialDayReview = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `Day ${day} evaluation saved successfully`,
+      message: `Day ${selectedDay} evaluation saved successfully`,
       trialReview,
     });
   } catch (error) {
     console.error("UPDATE TRIAL DAY ERROR:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to save trial day evaluation",
@@ -700,7 +765,9 @@ const updateTrialDayReview = async (req, res) => {
   }
 };
 
+
 // Admin's final trial decision
+
 const decideTrial = async (req, res) => {
   try {
     const { decision, feedback } = req.body;
@@ -730,6 +797,7 @@ const decideTrial = async (req, res) => {
       });
     }
 
+    // Check whether Day 3 is complete
     const today = new Date();
     const trialEnd = new Date(trialReview.trialEndDate);
     trialEnd.setHours(23, 59, 59, 999);
@@ -741,48 +809,81 @@ const decideTrial = async (req, res) => {
       });
     }
 
-    const reviewedDays = trialReview.dayReviews.map((item) => item.day);
-    const allDaysReviewed = [1, 2, 3].every((day) =>
-      reviewedDays.includes(day)
-    );
+    // Validate all three daily evaluations
+    const allDaysReviewed = [1, 2, 3].every((day) => {
+      const dayReview = trialReview.dayReviews.find(
+        (item) => item.day === day
+      );
+
+      return dayReview && hasCompleteEvaluation(dayReview);
+    });
 
     if (!allDaysReviewed) {
       return res.status(400).json({
         success: false,
-        message: "Please complete all three daily evaluations first",
+        message:
+          "Please complete all required criteria for Day 1, Day 2 and Day 3 before submitting the final decision",
       });
     }
 
+    // Save final admin decision
     trialReview.decision = decision;
     trialReview.feedback = feedback || "";
     trialReview.reviewedBy = req.user._id;
     trialReview.reviewedAt = new Date();
 
-  await trialReview.save();
+    await trialReview.save();
 
-const intern = await User.findById(req.params.id);
+    // Update intern trial status
+    const intern = await User.findById(req.params.id);
 
-if (intern && intern.role === "Intern") {
-  intern.trialStatus =
-    decision === "Approved" ? "Passed" : "Failed";
+    if (intern && intern.role === "Intern") {
+      intern.trialStatus =
+        decision === "Approved" ? "Passed" : "Failed";
 
-  await intern.save();
+      await intern.save();
+    }
+// Send Trial Result Notification
+try {
+  if (intern && intern.role === "Intern") {
+    const isApproved = decision === "Approved";
+
+    await Notification.create({
+      user: intern._id,
+      title: isApproved
+        ? "Trial Approved 🎉"
+        : "Trial Declined",
+      message: isApproved
+        ? "Congratulations! Your 3-day trial has been approved. " +
+          (feedback || "You have successfully passed the trial.")
+        : "Your 3-day trial has been declined. Feedback: " +
+          (feedback || "No additional feedback provided."),
+      type: "Trial",
+      link: "/dashboard",
+    });
+  }
+} catch (notificationError) {
+  console.error(
+    "TRIAL NOTIFICATION ERROR:",
+    notificationError
+  );
 }
-
-return res.status(200).json({
-  success: true,
-  message: `Trial ${decision.toLowerCase()} successfully`,
-  trialReview,
-  trialStatus: intern?.trialStatus,
-});
+    return res.status(200).json({
+      success: true,
+      message: `Trial ${decision.toLowerCase()} successfully`,
+      trialReview,
+      trialStatus: intern?.trialStatus,
+    });
   } catch (error) {
     console.error("DECIDE TRIAL ERROR:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to submit trial decision",
     });
   }
 };
+
 // Update Intern Department and Batch
 const updateInternDetails = async (req, res) => {
   try {
