@@ -391,7 +391,25 @@ export default function Certificates() {
                 </div>
 
                 {/* Authorized Signatory */}
-              
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-slate-700">
+                    Authorized Signatory *
+                  </label>
+
+                  <input
+                    type="text"
+                    value={form.authorizedSignatory}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        authorizedSignatory: e.target.value,
+                      })
+                    }
+                    required
+                    placeholder="Enter authorized signatory name"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                  />
+                </div>
 
                 {/* Skills Summary */}
                 <div className="md:col-span-2">
