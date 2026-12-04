@@ -41,6 +41,28 @@ const requirementTypes = [
   { value: "custom", label: "Custom" },
 ];
 
+// Normalize legacy values
+const normalizeRequirementType = (value) => {
+  const legacyTypes = {
+    Assignment: "custom",
+    assignment: "custom",
+    GitHub: "githubUrl",
+    "GitHub Link": "githubUrl",
+    Video: "fridayVideo",
+    "Friday Video": "fridayVideo",
+    LinkedIn: "linkedinPost",
+    "LinkedIn Post": "linkedinPost",
+  };
+
+  const normalized = legacyTypes[value] || value;
+
+  return requirementTypes.some(
+    (item) => item.value === normalized
+  )
+    ? normalized
+    : "custom";
+};
+
 const createDailyTasks = () =>
   weekdays.map((day) => ({
     day,
@@ -58,7 +80,7 @@ const createRequirement = () => ({
   isMandatory: true,
 });
 
-const initialForm = {
+const createInitialForm = () => ({
   title: "",
   weekNumber: "",
   weekLabel: "",
@@ -84,10 +106,10 @@ const initialForm = {
     maxFileSizeMB: 100,
     allowPrivateLinks: true,
   },
-};
+});
 
 export default function WeeklyTasks() {
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(createInitialForm);
 
   const [interns, setInterns] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -166,7 +188,6 @@ export default function WeeklyTasks() {
     fetchData();
   }, []);
 
-  // Normal form fields
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -176,7 +197,6 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Assignment type
   const handleAssignmentType = (type) => {
     setForm((prev) => ({
       ...prev,
@@ -187,7 +207,6 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Toggle intern
   const toggleIntern = (id) => {
     setForm((prev) => ({
       ...prev,
@@ -197,7 +216,6 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Toggle department
   const toggleDepartment = (name) => {
     setForm((prev) => ({
       ...prev,
@@ -209,7 +227,6 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Toggle batch
   const toggleBatch = (name) => {
     setForm((prev) => ({
       ...prev,
@@ -221,7 +238,6 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Update daily task
   const updateDailyTask = (index, field, value) => {
     setForm((prev) => ({
       ...prev,
@@ -233,20 +249,24 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Update requirement
   const updateRequirement = (index, field, value) => {
     setForm((prev) => ({
       ...prev,
       weeklyRequirements: prev.weeklyRequirements.map(
         (item, i) =>
           i === index
-            ? { ...item, [field]: value }
+            ? {
+                ...item,
+                [field]:
+                  field === "requirementType"
+                    ? normalizeRequirementType(value)
+                    : value,
+              }
             : item
       ),
     }));
   };
 
-  // Add requirement
   const addRequirement = () => {
     setForm((prev) => ({
       ...prev,
@@ -257,7 +277,6 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Remove requirement
   const removeRequirement = (index) => {
     setForm((prev) => ({
       ...prev,
@@ -267,7 +286,6 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Video settings
   const updateVideoSettings = (field, value) => {
     setForm((prev) => ({
       ...prev,
@@ -278,14 +296,15 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Submit weekly task
+  // Submit
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (saving) return;
 
     setError("");
     setSuccess("");
 
-    // Required fields
     if (
       !form.title.trim() ||
       !form.weekNumber ||
@@ -301,13 +320,11 @@ export default function WeeklyTasks() {
       return;
     }
 
-    // Date validation
     if (form.endDate < form.startDate) {
       setError("End date cannot be before start date.");
       return;
     }
 
-    // Assignment validation
     if (
       form.assignmentType === "Selected" &&
       form.assignedTo.length === 0
@@ -332,7 +349,6 @@ export default function WeeklyTasks() {
       return;
     }
 
-    // Daily task validation
     const validDailyTasks = form.dailyTasks;
 
     const taskDays = validDailyTasks.map(
@@ -352,44 +368,41 @@ export default function WeeklyTasks() {
 
     if (
       validDailyTasks.some(
-        (task) => !task.title.trim()
+        (task) => !task.title?.trim()
       )
     ) {
       setError("Please enter a title for all five daily tasks.");
       return;
     }
 
-    // Weekly requirements
     const validRequirements =
-      form.weeklyRequirements.filter(
-        (item) => item.title.trim()
-      );
-
-    const invalidRequirements =
-      form.weeklyRequirements.some(
-        (item) =>
-          item.title.trim() &&
-          !requirementTypes.some(
-            (type) => type.value === item.requirementType
-          )
-      );
-
-    if (invalidRequirements) {
-      setError("Please select valid requirement types.");
-      return;
-    }
+      form.weeklyRequirements
+        .filter((item) => item.title?.trim())
+        .map((item) => ({
+          ...item,
+          requirementType: normalizeRequirementType(
+            item.requirementType
+          ),
+          title: item.title.trim(),
+        }));
 
     try {
       setSaving(true);
 
       const payload = {
         ...form,
+
+        title: form.title.trim(),
         weekNumber: Number(form.weekNumber),
+        weekLabel: form.weekLabel.trim(),
+        description: form.description.trim(),
+
         startDate: form.startDate,
         endDate: form.endDate,
 
         dailyTasks: validDailyTasks.map((task) => ({
           ...task,
+          title: task.title.trim(),
           dueAt: task.dueAt || null,
         })),
 
@@ -409,9 +422,22 @@ export default function WeeklyTasks() {
           form.assignmentType === "Batch"
             ? form.targetBatches
             : [],
+
+        gracePeriodHours: Number(form.gracePeriodHours) || 0,
+
+        videoSettings: {
+          ...form.videoSettings,
+          expectedDurationMinutes:
+            Number(form.videoSettings.expectedDurationMinutes),
+          maxFileSizeMB:
+            Number(form.videoSettings.maxFileSizeMB),
+        },
       };
 
-      console.log("Weekly Task Payload:", payload);
+      console.log(
+        "Weekly Task Payload:",
+        JSON.stringify(payload, null, 2)
+      );
 
       const response = await axios.post(
         `${API_URL}/weekly-tasks/create`,
@@ -426,36 +452,32 @@ export default function WeeklyTasks() {
           "Weekly tasks created successfully!"
       );
 
-      setForm({
-        ...initialForm,
-        dailyTasks: createDailyTasks(),
-        weeklyRequirements: [createRequirement()],
-      });
+      setForm(createInitialForm());
 
       window.scrollTo({
         top: 0,
         behavior: "smooth",
       });
-    }  catch (err) {
-  console.error(
-    "Create Weekly Task Error:",
-    err.response?.data || err
-  );
+    } catch (err) {
+      console.error(
+        "Create Weekly Task Error:",
+        err.response?.data || err
+      );
 
-  const serverError = err.response?.data;
+      const serverError = err.response?.data;
 
-  const errorMessage =
-    Array.isArray(serverError?.error)
-      ? serverError.error.join(", ")
-      : typeof serverError?.error === "string"
-      ? serverError.error
-      : serverError?.message ||
-        "Failed to create weekly tasks.";
+      const errorMessage =
+        Array.isArray(serverError?.error)
+          ? serverError.error.join(", ")
+          : typeof serverError?.error === "string"
+          ? serverError.error
+          : serverError?.message ||
+            "Failed to create weekly tasks.";
 
-  setError(errorMessage);
-} finally {
-  setSaving(false);
-}
+      setError(errorMessage);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const inputClass =
@@ -493,7 +515,7 @@ export default function WeeklyTasks() {
           <button
             type="button"
             onClick={fetchData}
-            disabled={loading}
+            disabled={loading || saving}
             className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-50"
           >
             <RefreshCw
@@ -541,7 +563,6 @@ export default function WeeklyTasks() {
                 <div className="p-3 bg-violet-50 text-violet-600 rounded-xl">
                   <CalendarDays size={21} />
                 </div>
-
                 <div>
                   <h2 className="text-lg font-bold text-slate-800">
                     Week Information
@@ -554,9 +575,7 @@ export default function WeeklyTasks() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className={labelClass}>
-                    Week Title *
-                  </label>
+                  <label className={labelClass}>Week Title *</label>
                   <input
                     name="title"
                     value={form.title}
@@ -568,9 +587,7 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Week Number *
-                  </label>
+                  <label className={labelClass}>Week Number *</label>
                   <input
                     type="number"
                     min="1"
@@ -584,9 +601,7 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Week Label *
-                  </label>
+                  <label className={labelClass}>Week Label *</label>
                   <input
                     name="weekLabel"
                     value={form.weekLabel}
@@ -598,9 +613,7 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    Start Date *
-                  </label>
+                  <label className={labelClass}>Start Date *</label>
                   <input
                     type="date"
                     name="startDate"
@@ -612,9 +625,7 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    End Date *
-                  </label>
+                  <label className={labelClass}>End Date *</label>
                   <input
                     type="date"
                     name="endDate"
@@ -628,9 +639,7 @@ export default function WeeklyTasks() {
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Description *
-                </label>
+                <label className={labelClass}>Description *</label>
                 <textarea
                   name="description"
                   value={form.description}
@@ -643,9 +652,7 @@ export default function WeeklyTasks() {
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Instructions
-                </label>
+                <label className={labelClass}>Instructions</label>
                 <textarea
                   name="instructions"
                   value={form.instructions}
@@ -675,38 +682,19 @@ export default function WeeklyTasks() {
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
-                  {
-                    value: "Selected",
-                    label: "Selected Interns",
-                    icon: Users,
-                  },
-                  {
-                    value: "Department",
-                    label: "Department Wise",
-                    icon: Building2,
-                  },
-                  {
-                    value: "Batch",
-                    label: "Batch Wise",
-                    icon: Layers,
-                  },
-                  {
-                    value: "All",
-                    label: "All Interns",
-                    icon: ClipboardList,
-                  },
+                  { value: "Selected", label: "Selected Interns", icon: Users },
+                  { value: "Department", label: "Department Wise", icon: Building2 },
+                  { value: "Batch", label: "Batch Wise", icon: Layers },
+                  { value: "All", label: "All Interns", icon: ClipboardList },
                 ].map((option) => {
                   const Icon = option.icon;
-                  const active =
-                    form.assignmentType === option.value;
+                  const active = form.assignmentType === option.value;
 
                   return (
                     <button
                       key={option.value}
                       type="button"
-                      onClick={() =>
-                        handleAssignmentType(option.value)
-                      }
+                      onClick={() => handleAssignmentType(option.value)}
                       className={`flex flex-col items-center gap-2 p-4 rounded-xl border text-center transition ${
                         active
                           ? "border-violet-500 bg-violet-50 text-violet-700"
@@ -750,7 +738,6 @@ export default function WeeklyTasks() {
                             onChange={() => toggleIntern(intern._id)}
                             className="accent-violet-600"
                           />
-
                           <div>
                             <p className="text-sm font-semibold text-slate-700">
                               {intern.fullName}
@@ -807,7 +794,7 @@ export default function WeeklyTasks() {
 
                   {batches.length === 0 ? (
                     <p className="text-sm text-slate-500 bg-slate-50 p-4 rounded-xl">
-                      No active batches available.
+                      No batches available.
                     </p>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -822,11 +809,9 @@ export default function WeeklyTasks() {
                             onChange={() => toggleBatch(batch.name)}
                             className="accent-violet-600"
                           />
-
                           <div className="p-2 bg-violet-100 text-violet-600 rounded-lg">
                             <Layers size={18} />
                           </div>
-
                           <span className="text-sm font-semibold text-slate-800">
                             {batch.name}
                           </span>
@@ -849,17 +834,15 @@ export default function WeeklyTasks() {
               )}
             </section>
 
-            {/* Daily Task Plan */}
+            {/* Daily Tasks */}
             <section className={cardClass}>
-              <div className="flex items-center gap-3">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-800">
-                    Daily Task Plan
-                  </h2>
-                  <p className="text-sm text-slate-500 mt-1">
-                    Exactly one task is required for each weekday.
-                  </p>
-                </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">
+                  Daily Task Plan
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  Exactly one task is required for each weekday.
+                </p>
               </div>
 
               {form.dailyTasks.map((task, index) => (
@@ -873,9 +856,7 @@ export default function WeeklyTasks() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className={labelClass}>
-                        Task Title *
-                      </label>
+                      <label className={labelClass}>Task Title *</label>
                       <input
                         value={task.title}
                         onChange={(e) =>
@@ -888,9 +869,7 @@ export default function WeeklyTasks() {
                     </div>
 
                     <div>
-                      <label className={labelClass}>
-                        Due Date
-                      </label>
+                      <label className={labelClass}>Due Date</label>
                       <input
                         type="date"
                         min={form.startDate || undefined}
@@ -904,9 +883,7 @@ export default function WeeklyTasks() {
                     </div>
 
                     <div>
-                      <label className={labelClass}>
-                        Expected Outcome
-                      </label>
+                      <label className={labelClass}>Expected Outcome</label>
                       <input
                         value={task.expectedOutcome}
                         onChange={(e) =>
@@ -919,9 +896,7 @@ export default function WeeklyTasks() {
                   </div>
 
                   <div>
-                    <label className={labelClass}>
-                      Task Description
-                    </label>
+                    <label className={labelClass}>Task Description</label>
                     <textarea
                       rows="3"
                       value={task.description}
@@ -948,7 +923,7 @@ export default function WeeklyTasks() {
               ))}
             </section>
 
-            {/* Weekly Submission Checklist */}
+            {/* Weekly Requirements */}
             <section className={cardClass}>
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
@@ -996,11 +971,14 @@ export default function WeeklyTasks() {
                       <label className={labelClass}>
                         Requirement Type
                       </label>
-
                       <select
                         value={item.requirementType}
                         onChange={(e) =>
-                          updateRequirement(index, "requirementType", e.target.value)
+                          updateRequirement(
+                            index,
+                            "requirementType",
+                            e.target.value
+                          )
                         }
                         className={inputClass}
                       >
@@ -1028,9 +1006,7 @@ export default function WeeklyTasks() {
                   </div>
 
                   <div>
-                    <label className={labelClass}>
-                      Description
-                    </label>
+                    <label className={labelClass}>Description</label>
                     <textarea
                       rows="2"
                       value={item.description}
@@ -1057,13 +1033,12 @@ export default function WeeklyTasks() {
               ))}
             </section>
 
-            {/* Friday Video Settings */}
+            {/* Video Settings */}
             <section className={cardClass}>
               <div className="flex items-center gap-3">
                 <div className="p-3 bg-violet-50 text-violet-600 rounded-xl">
                   <Video size={21} />
                 </div>
-
                 <div>
                   <h2 className="text-lg font-bold text-slate-800">
                     Friday Video Settings
