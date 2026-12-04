@@ -21,6 +21,41 @@ const API_URL =
 
 const getHeaders = () => ({
   Authorization: `Bearer ${localStorage.getItem("vimp_token")}`,
+  "Content-Type": "application/json",
+});
+
+const weekdays = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+];
+
+const requirementTypes = [
+  { value: "githubUrl", label: "GitHub Link" },
+  { value: "liveProjectUrl", label: "Live Project URL" },
+  { value: "fridayVideo", label: "Friday Video" },
+  { value: "linkedinPost", label: "LinkedIn Post" },
+  { value: "linkedinScreenshot", label: "LinkedIn Screenshot" },
+  { value: "custom", label: "Custom" },
+];
+
+const createDailyTasks = () =>
+  weekdays.map((day) => ({
+    day,
+    title: "",
+    description: "",
+    expectedOutcome: "",
+    dueAt: "",
+    mandatory: true,
+  }));
+
+const createRequirement = () => ({
+  requirementType: "custom",
+  title: "",
+  description: "",
+  isMandatory: true,
 });
 
 const initialForm = {
@@ -35,24 +70,14 @@ const initialForm = {
   assignedTo: [],
   targetDepartments: [],
   targetBatches: [],
-  dailyTasks: [
-    {
-      day: "Monday",
-      title: "",
-      description: "",
-      expectedOutcome: "",
-      dueAt: "",
-      mandatory: true,
-    },
-  ],
-  weeklyRequirements: [
-    {
-      requirementType: "Assignment",
-      title: "",
-      description: "",
-      isMandatory: true,
-    },
-  ],
+  dailyTasks: createDailyTasks(),
+  weeklyRequirements: [createRequirement()],
+  evaluationCriteria: [],
+  completionCriteria: "",
+  reviewerNotes: "",
+  announcementText: "",
+  reminders: [],
+  gracePeriodHours: 0,
   videoSettings: {
     expectedDurationMinutes: 5,
     allowedFileTypes: ["mp4", "mov", "webm"],
@@ -60,16 +85,6 @@ const initialForm = {
     allowPrivateLinks: true,
   },
 };
-
-const days = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-];
 
 export default function WeeklyTasks() {
   const [form, setForm] = useState(initialForm);
@@ -84,31 +99,36 @@ export default function WeeklyTasks() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Fetch interns, departments and batches
+  // Fetch data
   const fetchData = async () => {
     try {
       setLoading(true);
       setError("");
 
-      const [internResponse, departmentResponse, batchResponse] =
-        await Promise.all([
-          axios.get(`${API_URL}/admin/interns`, {
-            headers: getHeaders(),
-          }),
+      const [
+        internResponse,
+        departmentResponse,
+        batchResponse,
+      ] = await Promise.all([
+        axios.get(`${API_URL}/admin/interns`, {
+          headers: getHeaders(),
+        }),
+        axios.get(`${API_URL}/departments`, {
+          headers: getHeaders(),
+        }),
+        axios.get(`${API_URL}/batches`, {
+          headers: getHeaders(),
+        }),
+      ]);
 
-          axios.get(`${API_URL}/departments`, {
-            headers: getHeaders(),
-          }),
+      const internList =
+        internResponse.data.interns || [];
 
-          axios.get(`${API_URL}/batches`, {
-            headers: getHeaders(),
-          }),
-        ]);
-
-      const internList = internResponse.data.interns || [];
       const departmentList =
         departmentResponse.data.departments || [];
-      const batchList = batchResponse.data.batches || [];
+
+      const batchList =
+        batchResponse.data.batches || [];
 
       setInterns(
         internList.filter(
@@ -127,9 +147,11 @@ export default function WeeklyTasks() {
           (batch) => batch.status === "Active"
         )
       );
-
     } catch (err) {
-      console.error("Weekly Tasks data error:", err);
+      console.error(
+        "Weekly Tasks Fetch Error:",
+        err.response?.data || err
+      );
 
       setError(
         err.response?.data?.message ||
@@ -144,7 +166,7 @@ export default function WeeklyTasks() {
     fetchData();
   }, []);
 
-  // Update normal form fields
+  // Normal form fields
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -165,104 +187,77 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Selected intern checkbox
-  const toggleIntern = (internId) => {
+  // Toggle intern
+  const toggleIntern = (id) => {
     setForm((prev) => ({
       ...prev,
-      assignedTo: prev.assignedTo.includes(internId)
-        ? prev.assignedTo.filter((id) => id !== internId)
-        : [...prev.assignedTo, internId],
+      assignedTo: prev.assignedTo.includes(id)
+        ? prev.assignedTo.filter((item) => item !== id)
+        : [...prev.assignedTo, id],
     }));
   };
 
-  // Department checkbox
-  const toggleDepartment = (departmentName) => {
+  // Toggle department
+  const toggleDepartment = (name) => {
     setForm((prev) => ({
       ...prev,
-      targetDepartments: prev.targetDepartments.includes(
-        departmentName
-      )
+      targetDepartments: prev.targetDepartments.includes(name)
         ? prev.targetDepartments.filter(
-            (name) => name !== departmentName
+            (item) => item !== name
           )
-        : [...prev.targetDepartments, departmentName],
+        : [...prev.targetDepartments, name],
     }));
   };
 
-  // Batch checkbox
-  const toggleBatch = (batchName) => {
+  // Toggle batch
+  const toggleBatch = (name) => {
     setForm((prev) => ({
       ...prev,
-      targetBatches: prev.targetBatches.includes(batchName)
+      targetBatches: prev.targetBatches.includes(name)
         ? prev.targetBatches.filter(
-            (name) => name !== batchName
+            (item) => item !== name
           )
-        : [...prev.targetBatches, batchName],
+        : [...prev.targetBatches, name],
     }));
   };
 
-  // Daily task functions
-  const addDailyTask = () => {
-    setForm((prev) => ({
-      ...prev,
-      dailyTasks: [
-        ...prev.dailyTasks,
-        {
-          day: "Monday",
-          title: "",
-          description: "",
-          expectedOutcome: "",
-          dueAt: "",
-          mandatory: true,
-        },
-      ],
-    }));
-  };
-
+  // Update daily task
   const updateDailyTask = (index, field, value) => {
     setForm((prev) => ({
       ...prev,
       dailyTasks: prev.dailyTasks.map((task, i) =>
-        i === index ? { ...task, [field]: value } : task
+        i === index
+          ? { ...task, [field]: value }
+          : task
       ),
     }));
   };
 
-  const removeDailyTask = (index) => {
-    setForm((prev) => ({
-      ...prev,
-      dailyTasks: prev.dailyTasks.filter(
-        (_, i) => i !== index
-      ),
-    }));
-  };
-
-  // Weekly requirement functions
-  const addRequirement = () => {
-    setForm((prev) => ({
-      ...prev,
-      weeklyRequirements: [
-        ...prev.weeklyRequirements,
-        {
-          requirementType: "Assignment",
-          title: "",
-          description: "",
-          isMandatory: true,
-        },
-      ],
-    }));
-  };
-
+  // Update requirement
   const updateRequirement = (index, field, value) => {
     setForm((prev) => ({
       ...prev,
       weeklyRequirements: prev.weeklyRequirements.map(
         (item, i) =>
-          i === index ? { ...item, [field]: value } : item
+          i === index
+            ? { ...item, [field]: value }
+            : item
       ),
     }));
   };
 
+  // Add requirement
+  const addRequirement = () => {
+    setForm((prev) => ({
+      ...prev,
+      weeklyRequirements: [
+        ...prev.weeklyRequirements,
+        createRequirement(),
+      ],
+    }));
+  };
+
+  // Remove requirement
   const removeRequirement = (index) => {
     setForm((prev) => ({
       ...prev,
@@ -283,28 +278,36 @@ export default function WeeklyTasks() {
     }));
   };
 
-  // Submit weekly tasks
+  // Submit weekly task
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     setError("");
     setSuccess("");
 
+    // Required fields
     if (
       !form.title.trim() ||
       !form.weekNumber ||
+      Number(form.weekNumber) < 1 ||
+      !form.weekLabel.trim() ||
+      !form.description.trim() ||
       !form.startDate ||
       !form.endDate
     ) {
-      setError("Please fill all required week details.");
+      setError(
+        "Please fill all required week details correctly."
+      );
       return;
     }
 
+    // Date validation
     if (form.endDate < form.startDate) {
       setError("End date cannot be before start date.");
       return;
     }
 
+    // Assignment validation
     if (
       form.assignmentType === "Selected" &&
       form.assignedTo.length === 0
@@ -329,16 +332,50 @@ export default function WeeklyTasks() {
       return;
     }
 
-    const validDailyTasks = form.dailyTasks.filter(
-      (task) => task.title.trim()
+    // Daily task validation
+    const validDailyTasks = form.dailyTasks;
+
+    const taskDays = validDailyTasks.map(
+      (task) => task.day
     );
 
-    const validRequirements = form.weeklyRequirements.filter(
-      (item) => item.title.trim()
-    );
+    if (
+      validDailyTasks.length !== 5 ||
+      !weekdays.every((day) => taskDays.includes(day)) ||
+      new Set(taskDays).size !== 5
+    ) {
+      setError(
+        "Exactly one task for each weekday, Monday to Friday, is required."
+      );
+      return;
+    }
 
-    if (validDailyTasks.length === 0) {
-      setError("Please add at least one daily task.");
+    if (
+      validDailyTasks.some(
+        (task) => !task.title.trim()
+      )
+    ) {
+      setError("Please enter a title for all five daily tasks.");
+      return;
+    }
+
+    // Weekly requirements
+    const validRequirements =
+      form.weeklyRequirements.filter(
+        (item) => item.title.trim()
+      );
+
+    const invalidRequirements =
+      form.weeklyRequirements.some(
+        (item) =>
+          item.title.trim() &&
+          !requirementTypes.some(
+            (type) => type.value === item.requirementType
+          )
+      );
+
+    if (invalidRequirements) {
+      setError("Please select valid requirement types.");
       return;
     }
 
@@ -348,9 +385,33 @@ export default function WeeklyTasks() {
       const payload = {
         ...form,
         weekNumber: Number(form.weekNumber),
-        dailyTasks: validDailyTasks,
+        startDate: form.startDate,
+        endDate: form.endDate,
+
+        dailyTasks: validDailyTasks.map((task) => ({
+          ...task,
+          dueAt: task.dueAt || null,
+        })),
+
         weeklyRequirements: validRequirements,
+
+        assignedTo:
+          form.assignmentType === "Selected"
+            ? form.assignedTo
+            : [],
+
+        targetDepartments:
+          form.assignmentType === "Department"
+            ? form.targetDepartments
+            : [],
+
+        targetBatches:
+          form.assignmentType === "Batch"
+            ? form.targetBatches
+            : [],
       };
+
+      console.log("Weekly Task Payload:", payload);
 
       const response = await axios.post(
         `${API_URL}/weekly-tasks/create`,
@@ -365,17 +426,25 @@ export default function WeeklyTasks() {
           "Weekly tasks created successfully!"
       );
 
-      setForm(initialForm);
+      setForm({
+        ...initialForm,
+        dailyTasks: createDailyTasks(),
+        weeklyRequirements: [createRequirement()],
+      });
 
       window.scrollTo({
         top: 0,
         behavior: "smooth",
       });
     } catch (err) {
-      console.error("Create weekly task error:", err);
+      console.error(
+        "Create Weekly Task Error:",
+        err.response?.data || err
+      );
 
       setError(
-        err.response?.data?.message ||
+        err.response?.data?.error ||
+          err.response?.data?.message ||
           "Failed to create weekly tasks."
       );
     } finally {
@@ -455,7 +524,10 @@ export default function WeeklyTasks() {
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="w-full space-y-6">
+          <form
+            onSubmit={handleSubmit}
+            className="w-full space-y-6"
+          >
 
             {/* Week Information */}
             <section className={cardClass}>
@@ -463,6 +535,7 @@ export default function WeeklyTasks() {
                 <div className="p-3 bg-violet-50 text-violet-600 rounded-xl">
                   <CalendarDays size={21} />
                 </div>
+
                 <div>
                   <h2 className="text-lg font-bold text-slate-800">
                     Week Information
@@ -475,7 +548,9 @@ export default function WeeklyTasks() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className={labelClass}>Week Title *</label>
+                  <label className={labelClass}>
+                    Week Title *
+                  </label>
                   <input
                     name="title"
                     value={form.title}
@@ -487,7 +562,9 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Week Number *</label>
+                  <label className={labelClass}>
+                    Week Number *
+                  </label>
                   <input
                     type="number"
                     min="1"
@@ -501,18 +578,23 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Week Label</label>
+                  <label className={labelClass}>
+                    Week Label *
+                  </label>
                   <input
                     name="weekLabel"
                     value={form.weekLabel}
                     onChange={handleChange}
                     placeholder="Example: Week 1 - Fundamentals"
                     className={inputClass}
+                    required
                   />
                 </div>
 
                 <div>
-                  <label className={labelClass}>Start Date *</label>
+                  <label className={labelClass}>
+                    Start Date *
+                  </label>
                   <input
                     type="date"
                     name="startDate"
@@ -524,7 +606,9 @@ export default function WeeklyTasks() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>End Date *</label>
+                  <label className={labelClass}>
+                    End Date *
+                  </label>
                   <input
                     type="date"
                     name="endDate"
@@ -538,7 +622,9 @@ export default function WeeklyTasks() {
               </div>
 
               <div>
-                <label className={labelClass}>Description</label>
+                <label className={labelClass}>
+                  Description *
+                </label>
                 <textarea
                   name="description"
                   value={form.description}
@@ -546,11 +632,14 @@ export default function WeeklyTasks() {
                   rows="3"
                   placeholder="Describe the purpose of this week..."
                   className={inputClass}
+                  required
                 />
               </div>
 
               <div>
-                <label className={labelClass}>Instructions</label>
+                <label className={labelClass}>
+                  Instructions
+                </label>
                 <textarea
                   name="instructions"
                   value={form.instructions}
@@ -627,7 +716,6 @@ export default function WeeklyTasks() {
                 })}
               </div>
 
-              {/* Selected Interns */}
               {form.assignmentType === "Selected" && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
@@ -652,12 +740,8 @@ export default function WeeklyTasks() {
                         >
                           <input
                             type="checkbox"
-                            checked={form.assignedTo.includes(
-                              intern._id
-                            )}
-                            onChange={() =>
-                              toggleIntern(intern._id)
-                            }
+                            checked={form.assignedTo.includes(intern._id)}
+                            onChange={() => toggleIntern(intern._id)}
                             className="accent-violet-600"
                           />
 
@@ -676,21 +760,15 @@ export default function WeeklyTasks() {
                 </div>
               )}
 
-              {/* Department Wise */}
               {form.assignmentType === "Department" && (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-slate-700">
-                      Select Departments
-                    </h3>
-                    <span className="text-xs text-violet-600 font-semibold">
-                      {form.targetDepartments.length} selected
-                    </span>
-                  </div>
+                  <h3 className="font-semibold text-slate-700">
+                    Select Departments ({form.targetDepartments.length} selected)
+                  </h3>
 
                   {departments.length === 0 ? (
                     <p className="text-sm text-slate-500 bg-slate-50 p-4 rounded-xl">
-                      No departments available. Add departments first.
+                      No departments available.
                     </p>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -701,15 +779,10 @@ export default function WeeklyTasks() {
                         >
                           <input
                             type="checkbox"
-                            checked={form.targetDepartments.includes(
-                              department.name
-                            )}
-                            onChange={() =>
-                              toggleDepartment(department.name)
-                            }
+                            checked={form.targetDepartments.includes(department.name)}
+                            onChange={() => toggleDepartment(department.name)}
                             className="accent-violet-600"
                           />
-
                           <span className="text-sm font-semibold text-slate-700">
                             {department.name}
                           </span>
@@ -720,51 +793,27 @@ export default function WeeklyTasks() {
                 </div>
               )}
 
-              {/* Batch Wise */}
               {form.assignmentType === "Batch" && (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-slate-700">
-                      Select Batches
-                    </h3>
-
-                    <span className="text-xs text-violet-600 font-semibold">
-                      {form.targetBatches.length} selected
-                    </span>
-                  </div>
+                  <h3 className="font-semibold text-slate-700">
+                    Select Batches ({form.targetBatches.length} selected)
+                  </h3>
 
                   {batches.length === 0 ? (
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                      <div className="flex items-center gap-2 text-amber-700">
-                        <AlertCircle size={18} />
-                        <p className="text-sm font-semibold">
-                          No active batches available.
-                        </p>
-                      </div>
-
-                      <p className="text-xs text-amber-700 mt-2">
-                        Please create or activate a batch in Batch Management.
-                      </p>
-                    </div>
+                    <p className="text-sm text-slate-500 bg-slate-50 p-4 rounded-xl">
+                      No active batches available.
+                    </p>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {batches.map((batch) => (
                         <label
                           key={batch._id}
-                          className={`flex items-center gap-3 p-4 border rounded-xl cursor-pointer transition ${
-                            form.targetBatches.includes(batch.name)
-                              ? "border-violet-400 bg-violet-50"
-                              : "border-slate-200 hover:bg-slate-50"
-                          }`}
+                          className="flex items-center gap-3 p-4 border border-slate-200 rounded-xl cursor-pointer hover:bg-violet-50"
                         >
                           <input
                             type="checkbox"
-                            checked={form.targetBatches.includes(
-                              batch.name
-                            )}
-                            onChange={() =>
-                              toggleBatch(batch.name)
-                            }
+                            checked={form.targetBatches.includes(batch.name)}
+                            onChange={() => toggleBatch(batch.name)}
                             className="accent-violet-600"
                           />
 
@@ -772,15 +821,9 @@ export default function WeeklyTasks() {
                             <Layers size={18} />
                           </div>
 
-                          <div>
-                            <p className="text-sm font-semibold text-slate-800">
-                              {batch.name}
-                            </p>
-
-                            <p className="text-xs text-green-600">
-                              {batch.status}
-                            </p>
-                          </div>
+                          <span className="text-sm font-semibold text-slate-800">
+                            {batch.name}
+                          </span>
                         </label>
                       ))}
                     </div>
@@ -802,65 +845,27 @@ export default function WeeklyTasks() {
 
             {/* Daily Task Plan */}
             <section className={cardClass}>
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex items-center gap-3">
                 <div>
                   <h2 className="text-lg font-bold text-slate-800">
                     Daily Task Plan
                   </h2>
                   <p className="text-sm text-slate-500 mt-1">
-                    Add tasks for each day of the week.
+                    Exactly one task is required for each weekday.
                   </p>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={addDailyTask}
-                  className="flex items-center justify-center gap-2 px-4 py-2.5 bg-violet-600 text-white rounded-xl text-sm font-semibold hover:bg-violet-700"
-                >
-                  <Plus size={17} />
-                  Add Daily Task
-                </button>
               </div>
 
               {form.dailyTasks.map((task, index) => (
                 <div
-                  key={index}
+                  key={task.day}
                   className="p-4 border border-slate-200 rounded-xl space-y-4"
                 >
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-slate-700">
-                      Daily Task {index + 1}
-                    </h3>
-
-                    {form.dailyTasks.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeDailyTask(index)}
-                        className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
-                      >
-                        <Trash2 size={17} />
-                      </button>
-                    )}
-                  </div>
+                  <h3 className="font-semibold text-violet-700">
+                    {task.day}
+                  </h3>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={labelClass}>Day</label>
-                      <select
-                        value={task.day}
-                        onChange={(e) =>
-                          updateDailyTask(index, "day", e.target.value)
-                        }
-                        className={inputClass}
-                      >
-                        {days.map((day) => (
-                          <option key={day} value={day}>
-                            {day}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
                     <div>
                       <label className={labelClass}>
                         Task Title *
@@ -870,7 +875,24 @@ export default function WeeklyTasks() {
                         onChange={(e) =>
                           updateDailyTask(index, "title", e.target.value)
                         }
-                        placeholder="Enter task title"
+                        placeholder={`Enter ${task.day} task`}
+                        className={inputClass}
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className={labelClass}>
+                        Due Date
+                      </label>
+                      <input
+                        type="date"
+                        min={form.startDate || undefined}
+                        max={form.endDate || undefined}
+                        value={task.dueAt}
+                        onChange={(e) =>
+                          updateDailyTask(index, "dueAt", e.target.value)
+                        }
                         className={inputClass}
                       />
                     </div>
@@ -882,27 +904,9 @@ export default function WeeklyTasks() {
                       <input
                         value={task.expectedOutcome}
                         onChange={(e) =>
-                          updateDailyTask(
-                            index,
-                            "expectedOutcome",
-                            e.target.value
-                          )
+                          updateDailyTask(index, "expectedOutcome", e.target.value)
                         }
                         placeholder="Expected result"
-                        className={inputClass}
-                      />
-                    </div>
-
-                    <div>
-                      <label className={labelClass}>Due Date</label>
-                      <input
-                        type="date"
-                        min={form.startDate || undefined}
-                        max={form.endDate || undefined}
-                        value={task.dueAt}
-                        onChange={(e) =>
-                          updateDailyTask(index, "dueAt", e.target.value)
-                        }
                         className={inputClass}
                       />
                     </div>
@@ -916,11 +920,7 @@ export default function WeeklyTasks() {
                       rows="3"
                       value={task.description}
                       onChange={(e) =>
-                        updateDailyTask(
-                          index,
-                          "description",
-                          e.target.value
-                        )
+                        updateDailyTask(index, "description", e.target.value)
                       }
                       placeholder="Describe what the intern needs to complete..."
                       className={inputClass}
@@ -932,11 +932,7 @@ export default function WeeklyTasks() {
                       type="checkbox"
                       checked={task.mandatory}
                       onChange={(e) =>
-                        updateDailyTask(
-                          index,
-                          "mandatory",
-                          e.target.checked
-                        )
+                        updateDailyTask(index, "mandatory", e.target.checked)
                       }
                       className="accent-violet-600"
                     />
@@ -954,7 +950,7 @@ export default function WeeklyTasks() {
                     Weekly Submission Checklist
                   </h2>
                   <p className="text-sm text-slate-500 mt-1">
-                    Define the items interns must submit.
+                    Define what interns must submit.
                   </p>
                 </div>
 
@@ -994,23 +990,19 @@ export default function WeeklyTasks() {
                       <label className={labelClass}>
                         Requirement Type
                       </label>
+
                       <select
                         value={item.requirementType}
                         onChange={(e) =>
-                          updateRequirement(
-                            index,
-                            "requirementType",
-                            e.target.value
-                          )
+                          updateRequirement(index, "requirementType", e.target.value)
                         }
                         className={inputClass}
                       >
-                        <option value="Assignment">Assignment</option>
-                        <option value="GitHub">GitHub Link</option>
-                        <option value="Document">Document</option>
-                        <option value="Video">Video</option>
-                        <option value="Report">Report</option>
-                        <option value="Other">Other</option>
+                        {requirementTypes.map((type) => (
+                          <option key={type.value} value={type.value}>
+                            {type.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
@@ -1021,11 +1013,7 @@ export default function WeeklyTasks() {
                       <input
                         value={item.title}
                         onChange={(e) =>
-                          updateRequirement(
-                            index,
-                            "title",
-                            e.target.value
-                          )
+                          updateRequirement(index, "title", e.target.value)
                         }
                         placeholder="Example: Submit weekly report"
                         className={inputClass}
@@ -1034,18 +1022,16 @@ export default function WeeklyTasks() {
                   </div>
 
                   <div>
-                    <label className={labelClass}>Description</label>
+                    <label className={labelClass}>
+                      Description
+                    </label>
                     <textarea
                       rows="2"
                       value={item.description}
                       onChange={(e) =>
-                        updateRequirement(
-                          index,
-                          "description",
-                          e.target.value
-                        )
+                        updateRequirement(index, "description", e.target.value)
                       }
-                      placeholder="Describe the submission requirement..."
+                      placeholder="Describe submission requirement..."
                       className={inputClass}
                     />
                   </div>
@@ -1055,11 +1041,7 @@ export default function WeeklyTasks() {
                       type="checkbox"
                       checked={item.isMandatory}
                       onChange={(e) =>
-                        updateRequirement(
-                          index,
-                          "isMandatory",
-                          e.target.checked
-                        )
+                        updateRequirement(index, "isMandatory", e.target.checked)
                       }
                       className="accent-violet-600"
                     />
@@ -1137,9 +1119,7 @@ export default function WeeklyTasks() {
                     >
                       <input
                         type="checkbox"
-                        checked={form.videoSettings.allowedFileTypes.includes(
-                          type
-                        )}
+                        checked={form.videoSettings.allowedFileTypes.includes(type)}
                         onChange={(e) => {
                           const current =
                             form.videoSettings.allowedFileTypes;
@@ -1148,9 +1128,7 @@ export default function WeeklyTasks() {
                             "allowedFileTypes",
                             e.target.checked
                               ? [...current, type]
-                              : current.filter(
-                                  (item) => item !== type
-                                )
+                              : current.filter((item) => item !== type)
                           );
                         }}
                         className="accent-violet-600"
