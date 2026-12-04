@@ -6,14 +6,8 @@ const generateCertificate = async (certificate) => {
   const doc = new PDFDocument({
     size: "A4",
     layout: "landscape",
-    margins: {
-      top: 20,
-      bottom: 20,
-      left: 20,
-      right: 20,
-    },
+    margin: 0,
     bufferPages: false,
-    autoFirstPage: true,
     info: {
       Title: "VIRELEO Certificate of Completion",
       Author: "VIRELEO",
@@ -27,10 +21,7 @@ const generateCertificate = async (certificate) => {
   doc.on("data", (chunk) => buffers.push(chunk));
 
   const pdfPromise = new Promise((resolve, reject) => {
-    doc.on("end", () => {
-      resolve(Buffer.concat(buffers));
-    });
-
+    doc.on("end", () => resolve(Buffer.concat(buffers)));
     doc.on("error", reject);
   });
 
@@ -106,13 +97,8 @@ const generateCertificate = async (certificate) => {
 
     // ---------- BACKGROUND ----------
 
-    doc
-      .rect(0, 0, width, height)
-      .fill(COLORS.background);
-
-    doc
-      .rect(0, 0, width, 10)
-      .fill(COLORS.orange);
+    doc.rect(0, 0, width, height).fill(COLORS.background);
+    doc.rect(0, 0, width, 10).fill(COLORS.orange);
 
     // ---------- OUTER BORDER ----------
 
@@ -200,10 +186,7 @@ const generateCertificate = async (certificate) => {
 
     // ---------- INTERN NAME ----------
 
-    const internName = safeText(
-      certificate.internName,
-      "Intern"
-    );
+    const internName = safeText(certificate.internName, "Intern");
 
     doc
       .fillColor(COLORS.orange)
@@ -241,7 +224,6 @@ const generateCertificate = async (certificate) => {
         {
           width: width - 170,
           align: "center",
-          lineGap: 3,
           lineBreak: false,
           ellipsis: true,
         }
@@ -255,23 +237,11 @@ const generateCertificate = async (certificate) => {
     const cardHeight = 66;
 
     doc
-      .roundedRect(
-        cardX,
-        cardY,
-        cardWidth,
-        cardHeight,
-        8
-      )
+      .roundedRect(cardX, cardY, cardWidth, cardHeight, 8)
       .fill(COLORS.white);
 
     doc
-      .roundedRect(
-        cardX,
-        cardY,
-        4,
-        cardHeight,
-        2
-      )
+      .roundedRect(cardX, cardY, 4, cardHeight, 2)
       .fill(COLORS.orange);
 
     const columns = [
@@ -333,7 +303,6 @@ const generateCertificate = async (certificate) => {
         lineBreak: false,
       });
 
-    // Keep summary within the available certificate area
     doc
       .fillColor(COLORS.dark)
       .font("Helvetica")
@@ -407,40 +376,22 @@ const generateCertificate = async (certificate) => {
       .strokeColor(COLORS.grey)
       .stroke();
 
+    // Personal name removed
     doc
-      .fillColor(COLORS.black)
+      .fillColor(COLORS.orange)
       .font("Helvetica-Bold")
       .fontSize(10)
-      .text(
-        safeText(
-          certificate.authorizedSignatory,
-          "Authorized Signatory"
-        ),
-        signX - 5,
-        signY + 5,
-        {
-          width: 190,
-          align: "center",
-          ellipsis: true,
-          lineBreak: false,
-        }
-      );
-
-    doc
-      .fillColor(COLORS.grey)
-      .font("Helvetica")
-      .fontSize(8)
-      .text("Authorized Signatory", signX - 5, signY + 19, {
+      .text("VIRELEO", signX - 5, signY + 6, {
         width: 190,
         align: "center",
         lineBreak: false,
       });
 
     doc
-      .fillColor(COLORS.orange)
-      .font("Helvetica-Bold")
+      .fillColor(COLORS.grey)
+      .font("Helvetica")
       .fontSize(8)
-      .text("VIRELEO", signX - 5, signY + 31, {
+      .text("Authorized Signatory", signX - 5, signY + 23, {
         width: 190,
         align: "center",
         lineBreak: false,
@@ -471,16 +422,11 @@ const generateCertificate = async (certificate) => {
       .fillColor(COLORS.black)
       .font("Helvetica-Bold")
       .fontSize(7)
-      .text(
-        "SCAN TO VERIFY",
-        qrX - 8,
-        qrY + qrSize + 5,
-        {
-          width: qrSize + 16,
-          align: "center",
-          lineBreak: false,
-        }
-      );
+      .text("SCAN TO VERIFY", qrX - 8, qrY + qrSize + 5, {
+        width: qrSize + 16,
+        align: "center",
+        lineBreak: false,
+      });
 
     // ---------- BOTTOM ACCENT ----------
 
@@ -495,10 +441,7 @@ const generateCertificate = async (certificate) => {
     return await pdfPromise;
 
   } catch (error) {
-    console.error(
-      "Certificate PDF generation error:",
-      error
-    );
+    console.error("Certificate PDF generation error:", error);
 
     if (!doc.destroyed) {
       doc.destroy();
