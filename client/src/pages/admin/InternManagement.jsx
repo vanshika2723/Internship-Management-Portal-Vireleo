@@ -28,19 +28,32 @@ import autoTable from "jspdf-autotable";
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
+const getHeaders = () => ({
+  Authorization: `Bearer ${localStorage.getItem("vimp_token")}`,
+});
+
 export default function InternManagement() {
   const [interns, setInterns] = useState([]);
   const [pendingInterns, setPendingInterns] = useState([]);
-  const [search, setSearch] = useState("");
+
+  const [departments, setDepartments] = useState([]);
+  const [batches, setBatches] = useState([]);
+
   const [loading, setLoading] = useState(true);
+  const [departmentsLoading, setDepartmentsLoading] = useState(true);
+  const [batchesLoading, setBatchesLoading] = useState(true);
+
   const [error, setError] = useState("");
+  const [departmentError, setDepartmentError] = useState("");
+  const [batchError, setBatchError] = useState("");
+
+  const [search, setSearch] = useState("");
   const [savingId, setSavingId] = useState(null);
   const [actionId, setActionId] = useState(null);
   const [successMessage, setSuccessMessage] = useState("");
+
   const [editedDetails, setEditedDetails] = useState({});
-const [departments, setDepartments] = useState([]);
-const [departmentsLoading, setDepartmentsLoading] = useState(true);
-const [departmentError, setDepartmentError] = useState("");
+
   // Format date for date input
   const formatDateForInput = (date) => {
     if (!date) return "";
@@ -61,27 +74,27 @@ const [departmentError, setDepartmentError] = useState("");
     setError("");
 
     try {
-      const token = localStorage.getItem("vimp_token");
-
-      const headers = {
-        Authorization: `Bearer ${token}`,
-      };
-
       const [activeResponse, pendingResponse] = await Promise.all([
-        fetch(`${API_URL}/admin/interns`, { headers }),
-        fetch(`${API_URL}/admin/pending-interns`, { headers }),
+        fetch(`${API_URL}/admin/interns`, {
+          headers: getHeaders(),
+        }),
+        fetch(`${API_URL}/admin/pending-interns`, {
+          headers: getHeaders(),
+        }),
       ]);
 
       const activeData = await activeResponse.json();
       const pendingData = await pendingResponse.json();
 
       if (!activeResponse.ok) {
-        throw new Error(activeData.message || "Failed to fetch interns");
+        throw new Error(
+          activeData.message || "Failed to fetch interns."
+        );
       }
 
       if (!pendingResponse.ok) {
         throw new Error(
-          pendingData.message || "Failed to fetch pending interns"
+          pendingData.message || "Failed to fetch pending interns."
         );
       }
 
@@ -94,43 +107,70 @@ const [departmentError, setDepartmentError] = useState("");
       setLoading(false);
     }
   };
-// Fetch active departments from Department Management
-const fetchDepartments = async () => {
-  setDepartmentsLoading(true);
-  setDepartmentError("");
 
-  try {
-    const token = localStorage.getItem("vimp_token");
+  // Fetch active departments
+  const fetchDepartments = async () => {
+    setDepartmentsLoading(true);
+    setDepartmentError("");
 
-    const response = await fetch(`${API_URL}/departments`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    try {
+      const response = await fetch(`${API_URL}/departments`, {
+        headers: getHeaders(),
+      });
 
-    const data = await response.json();
+      const data = await response.json();
 
-    if (!response.ok) {
-      throw new Error(data.message || "Failed to fetch departments.");
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to fetch departments.");
+      }
+
+      const activeDepartments = (data.departments || []).filter(
+        (department) => department.isActive === true
+      );
+
+      setDepartments(activeDepartments);
+    } catch (err) {
+      setDepartmentError(
+        err.message || "Unable to load departments."
+      );
+    } finally {
+      setDepartmentsLoading(false);
     }
+  };
 
-    setDepartments(
-      (data.departments || []).filter(
-        (department) => department.isActive
-      )
-    );
-  } catch (err) {
-    setDepartmentError(
-      err.message || "Unable to load departments."
-    );
-  } finally {
-    setDepartmentsLoading(false);
-  }
-};
-useEffect(() => {
-  fetchInterns();
-  fetchDepartments();
-}, []);
+  // Fetch active batches
+  const fetchBatches = async () => {
+    setBatchesLoading(true);
+    setBatchError("");
+
+    try {
+      const response = await fetch(`${API_URL}/batches`, {
+        headers: getHeaders(),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to fetch batches.");
+      }
+
+      const activeBatches = (data.batches || []).filter(
+        (batch) => batch.status === "Active"
+      );
+
+      setBatches(activeBatches);
+    } catch (err) {
+      setBatchError(err.message || "Unable to load batches.");
+    } finally {
+      setBatchesLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchInterns();
+    fetchDepartments();
+    fetchBatches();
+  }, []);
 
   // Search
   const matchesSearch = (intern) => {
@@ -148,11 +188,19 @@ useEffect(() => {
   // Get current or edited details
   const getInternDetails = (intern) => ({
     department:
-      editedDetails[intern._id]?.department ?? intern.department ?? "",
-    batch: editedDetails[intern._id]?.batch ?? intern.batch ?? "",
+      editedDetails[intern._id]?.department ??
+      intern.department ??
+      "",
+
+    batch:
+      editedDetails[intern._id]?.batch ??
+      intern.batch ??
+      "",
+
     startDate:
       editedDetails[intern._id]?.startDate ??
       formatDateForInput(intern.startDate),
+
     expectedEndDate:
       editedDetails[intern._id]?.expectedEndDate ??
       formatDateForInput(intern.expectedEndDate),
@@ -164,17 +212,58 @@ useEffect(() => {
       ...prev,
       [intern._id]: {
         department:
-          prev[intern._id]?.department ?? intern.department ?? "",
-        batch: prev[intern._id]?.batch ?? intern.batch ?? "",
+          prev[intern._id]?.department ??
+          intern.department ??
+          "",
+
+        batch:
+          prev[intern._id]?.batch ??
+          intern.batch ??
+          "",
+
         startDate:
           prev[intern._id]?.startDate ??
           formatDateForInput(intern.startDate),
+
         expectedEndDate:
           prev[intern._id]?.expectedEndDate ??
           formatDateForInput(intern.expectedEndDate),
+
         [field]: value,
       },
     }));
+  };
+
+  // Validate selected department and batch
+  const validateMasterSelections = (intern, details) => {
+    const isActiveDepartment = departments.some(
+      (department) => department.name === details.department
+    );
+
+    const isPreviouslyAssignedDepartment =
+      intern.department === details.department;
+
+    if (
+      !isActiveDepartment &&
+      !isPreviouslyAssignedDepartment
+    ) {
+      throw new Error(
+        "Please select an active department from Department Management."
+      );
+    }
+
+    const isActiveBatch = batches.some(
+      (batch) => batch.name === details.batch
+    );
+
+    const isPreviouslyAssignedBatch =
+      intern.batch === details.batch;
+
+    if (!isActiveBatch && !isPreviouslyAssignedBatch) {
+      throw new Error(
+        "Please select an active batch from Batch Management."
+      );
+    }
   };
 
   // Save all intern details through combined endpoint
@@ -196,15 +285,27 @@ useEffect(() => {
       throw new Error("End Date must be after Start Date.");
     }
 
-    const token = localStorage.getItem("vimp_token");
+    if (departmentsLoading || batchesLoading) {
+      throw new Error(
+        "Please wait until departments and batches finish loading."
+      );
+    }
+
+    if (departmentError || batchError) {
+      throw new Error(
+        "Unable to verify departments or batches. Please refresh and try again."
+      );
+    }
+
+    validateMasterSelections(intern, details);
 
     const response = await fetch(
       `${API_URL}/admin/update-intern-details/${intern._id}`,
       {
         method: "PATCH",
         headers: {
+          ...getHeaders(),
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(details),
       }
@@ -213,7 +314,9 @@ useEffect(() => {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.message || "Failed to update intern details.");
+      throw new Error(
+        data.message || "Failed to update intern details."
+      );
     }
 
     setInterns((prev) =>
@@ -240,18 +343,7 @@ useEffect(() => {
 
     return data;
   };
-const isActiveDepartment = departments.some(
-  (department) => department.name === details.department
-);
 
-const isPreviouslyAssignedDepartment =
-  intern.department === details.department;
-
-if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
-  throw new Error(
-    "Please select an active department from Department Management."
-  );
-}
   // Save existing intern details
   const handleSaveDetails = async (intern) => {
     setSavingId(intern._id);
@@ -303,7 +395,6 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
     }));
   };
 
-  // Check export data
   const checkExportData = () => {
     const data = getExportData();
 
@@ -318,7 +409,7 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
     return data;
   };
 
-  // Download CSV
+  // CSV export
   const downloadCSV = () => {
     const data = checkExportData();
     if (!data) return;
@@ -354,7 +445,7 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
     setSuccessMessage("CSV report downloaded successfully.");
   };
 
-  // Download Excel
+  // Excel export
   const downloadExcel = () => {
     const data = checkExportData();
     if (!data) return;
@@ -373,7 +464,7 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
     setSuccessMessage("Excel report downloaded successfully.");
   };
 
-  // Download PDF
+  // PDF export
   const downloadPDF = () => {
     const data = checkExportData();
     if (!data) return;
@@ -445,7 +536,7 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
     try {
       const token = localStorage.getItem("vimp_token");
 
-      // Save department, batch and dates before approval
+      // Save assigned details before approval
       if (isApprove) {
         await saveInternDetails(intern);
       }
@@ -463,7 +554,9 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || `Failed to ${action} intern`);
+        throw new Error(
+          data.message || `Failed to ${action} intern.`
+        );
       }
 
       setSuccessMessage(
@@ -474,7 +567,9 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
 
       await fetchInterns();
     } catch (err) {
-      setError(err.message || "Unable to process registration.");
+      setError(
+        err.message || "Unable to process registration."
+      );
     } finally {
       setActionId(null);
     }
@@ -508,22 +603,20 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
     setSuccessMessage("");
 
     try {
-      const token = localStorage.getItem("vimp_token");
-
       const response = await fetch(
         `${API_URL}/admin/${action}-intern/${intern._id}`,
         {
           method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+          headers: getHeaders(),
         }
       );
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || `Failed to ${action} account`);
+        throw new Error(
+          data.message || `Failed to ${action} account.`
+        );
       }
 
       setSuccessMessage(
@@ -564,22 +657,20 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
     setSuccessMessage("");
 
     try {
-      const token = localStorage.getItem("vimp_token");
-
       const response = await fetch(
         `${API_URL}/admin/${action}-intern/${intern._id}`,
         {
           method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+          headers: getHeaders(),
         }
       );
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || `Failed to ${action} intern`);
+        throw new Error(
+          data.message || `Failed to ${action} intern.`
+        );
       }
 
       setSuccessMessage(
@@ -661,99 +752,169 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
   const InternshipFields = ({ intern, disabled = false }) => {
     const details = getInternDetails(intern);
 
-    return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-     <div>
-  <label className="mb-2 block text-sm font-medium text-slate-700">
-    Department *
-  </label>
-
-  <select
-    value={details.department}
-    onChange={(e) =>
-      handleDetailsChange(intern, "department", e.target.value)
-    }
-    disabled={disabled || departmentsLoading || Boolean(departmentError)}
-    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
-  >
-    <option value="">
-      {departmentsLoading
-        ? "Loading departments..."
-        : departmentError
-          ? "Unable to load departments"
-          : departments.length === 0
-            ? "No active departments available"
-            : "Select Department"}
-    </option>
-
-    {/* Preserve an existing department if it has since become inactive */}
-    {details.department &&
+    const hasOldDepartment =
+      details.department &&
       !departments.some(
         (department) => department.name === details.department
-      ) && (
-        <option value={details.department}>
-          {details.department} (Previously Assigned)
-        </option>
-      )}
+      );
 
-    {departments.map((department) => (
-      <option key={department._id} value={department.name}>
-        {department.name}
-      </option>
-    ))}
-  </select>
+    const hasOldBatch =
+      details.batch &&
+      !batches.some(
+        (batch) => batch.name === details.batch
+      );
 
-  {departmentError && (
-    <p className="mt-1 text-xs text-red-600">
-      {departmentError}
-    </p>
-  )}
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
 
-  {!departmentError &&
-    !departmentsLoading &&
-    departments.length === 0 && (
-      <p className="mt-1 text-xs text-amber-600">
-        Please create and activate a department in Department Management first.
-      </p>
-    )}
-</div>
-
+        {/* Department dropdown */}
         <div>
           <label className="mb-2 block text-sm font-medium text-slate-700">
-            Batch
+            Department *
           </label>
 
-          <input
-            type="text"
-            value={details.batch}
+          <select
+            value={details.department}
             onChange={(e) =>
-              handleDetailsChange(intern, "batch", e.target.value)
+              handleDetailsChange(
+                intern,
+                "department",
+                e.target.value
+              )
             }
-            disabled={disabled}
-            placeholder="Enter batch"
-            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
-          />
+            disabled={
+              disabled ||
+              departmentsLoading ||
+              Boolean(departmentError)
+            }
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+          >
+            <option value="">
+              {departmentsLoading
+                ? "Loading departments..."
+                : departmentError
+                  ? "Unable to load departments"
+                  : departments.length === 0
+                    ? "No active departments available"
+                    : "Select Department"}
+            </option>
+
+            {hasOldDepartment && (
+              <option value={details.department}>
+                {details.department} (Previously Assigned)
+              </option>
+            )}
+
+            {departments.map((department) => (
+              <option
+                key={department._id}
+                value={department.name}
+              >
+                {department.name}
+              </option>
+            ))}
+          </select>
+
+          {departmentError && (
+            <p className="mt-1 text-xs text-red-600">
+              {departmentError}
+            </p>
+          )}
+
+          {!departmentError &&
+            !departmentsLoading &&
+            departments.length === 0 && (
+              <p className="mt-1 text-xs text-amber-600">
+                Create and activate a department in Department Management first.
+              </p>
+            )}
         </div>
 
+        {/* Batch dropdown */}
         <div>
           <label className="mb-2 block text-sm font-medium text-slate-700">
-            Internship Start Date
+            Batch *
+          </label>
+
+          <select
+            value={details.batch}
+            onChange={(e) =>
+              handleDetailsChange(
+                intern,
+                "batch",
+                e.target.value
+              )
+            }
+            disabled={
+              disabled ||
+              batchesLoading ||
+              Boolean(batchError)
+            }
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
+          >
+            <option value="">
+              {batchesLoading
+                ? "Loading batches..."
+                : batchError
+                  ? "Unable to load batches"
+                  : batches.length === 0
+                    ? "No active batches available"
+                    : "Select Batch"}
+            </option>
+
+            {hasOldBatch && (
+              <option value={details.batch}>
+                {details.batch} (Previously Assigned)
+              </option>
+            )}
+
+            {batches.map((batch) => (
+              <option key={batch._id} value={batch.name}>
+                {batch.name}
+              </option>
+            ))}
+          </select>
+
+          {batchError && (
+            <p className="mt-1 text-xs text-red-600">
+              {batchError}
+            </p>
+          )}
+
+          {!batchError &&
+            !batchesLoading &&
+            batches.length === 0 && (
+              <p className="mt-1 text-xs text-amber-600">
+                Create and activate a batch in Batch Management first.
+              </p>
+            )}
+        </div>
+
+        {/* Start date */}
+        <div>
+          <label className="mb-2 block text-sm font-medium text-slate-700">
+            Internship Start Date *
           </label>
 
           <input
             type="date"
             value={details.startDate}
             onChange={(e) =>
-              handleDetailsChange(intern, "startDate", e.target.value)
+              handleDetailsChange(
+                intern,
+                "startDate",
+                e.target.value
+              )
             }
             disabled={disabled}
             className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-100"
           />
         </div>
 
+        {/* End date */}
         <div>
           <label className="mb-2 block text-sm font-medium text-slate-700">
-            Expected End Date
+            Expected End Date *
           </label>
 
           <input
@@ -777,6 +938,7 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
 
   return (
     <div className="space-y-6">
+
       {/* Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -818,7 +980,11 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
           </button>
 
           <button
-            onClick={fetchInterns}
+            onClick={() => {
+              fetchInterns();
+              fetchDepartments();
+              fetchBatches();
+            }}
             disabled={loading}
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
@@ -920,11 +1086,17 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
 
         {loading ? (
           <div className="flex justify-center py-10">
-            <LoaderCircle className="animate-spin text-violet-500" size={26} />
+            <LoaderCircle
+              className="animate-spin text-violet-500"
+              size={26}
+            />
           </div>
         ) : filteredPendingInterns.length === 0 ? (
           <div className="py-12 text-center">
-            <CheckCircle className="mx-auto text-emerald-400" size={34} />
+            <CheckCircle
+              className="mx-auto text-emerald-400"
+              size={34}
+            />
             <p className="mt-3 font-medium text-slate-600">
               No pending registrations
             </p>
@@ -956,7 +1128,6 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
                     </div>
                   </div>
 
-                  {/* Admin assigned details */}
                   <div className="space-y-3 rounded-xl border border-amber-100 bg-amber-50/30 p-4">
                     <h3 className="text-sm font-semibold text-slate-700">
                       Assign Internship Details
@@ -965,8 +1136,8 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
                     <InternshipFields intern={intern} />
 
                     <p className="text-xs text-slate-500">
-                      Department, Batch, Start Date and End Date must be
-                      assigned before approval.
+                      Select an active Department and Batch, then assign
+                      Start Date and End Date before approval.
                     </p>
 
                     {details.startDate &&
@@ -983,11 +1154,18 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
                       onClick={() =>
                         handleRegistrationAction(intern._id, "approve")
                       }
-                      disabled={isProcessing}
+                      disabled={
+                        isProcessing ||
+                        departmentsLoading ||
+                        batchesLoading
+                      }
                       className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
                       {isProcessing ? (
-                        <LoaderCircle size={16} className="animate-spin" />
+                        <LoaderCircle
+                          size={16}
+                          className="animate-spin"
+                        />
                       ) : (
                         <UserCheck size={16} />
                       )}
@@ -1026,7 +1204,10 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
 
         {loading ? (
           <div className="flex justify-center py-16">
-            <LoaderCircle className="animate-spin text-violet-500" size={28} />
+            <LoaderCircle
+              className="animate-spin text-violet-500"
+              size={28}
+            />
           </div>
         ) : filteredInterns.length === 0 ? (
           <div className="py-16 text-center">
@@ -1041,7 +1222,9 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
               const isActive = intern.accountStatus === "Active";
               const isDeactivated =
                 intern.accountStatus === "Deactivated";
-              const isSuspended = intern.accountStatus === "Suspended";
+              const isSuspended =
+                intern.accountStatus === "Suspended";
+
               const isProcessing = actionId === intern._id;
               const isSaving = savingId === intern._id;
               const details = getInternDetails(intern);
@@ -1051,7 +1234,6 @@ if (!isActiveDepartment && !isPreviouslyAssignedDepartment) {
                   key={intern._id}
                   className="space-y-5 px-5 py-5 transition hover:bg-slate-50"
                 >
-                  {/* Intern Details */}
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <InternInfo intern={intern} />
 
